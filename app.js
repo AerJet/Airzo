@@ -23,6 +23,8 @@ let generatedDeckId = null;
 let review = null;
 let quiz = null;
 let currentNoteId = null;
+let currentFolder = '';
+let sidebarInited = false;
 let noteGenerated = [];
 let noteGeneratedDeckId = null;
 let notesSyncTimer = null;
@@ -850,6 +852,11 @@ async function syncNotesNow() {
 function showNotes() {
   showView('notes');
   renderNoteDeckSelect();
+  if (!sidebarInited) {
+    setSidebarOpen(window.innerWidth >= 900);
+    sidebarInited = true;
+  }
+  renderSidebar();
   renderNotes(currentNoteId);
 }
 
@@ -860,8 +867,9 @@ function renderNotes(selectId) {
 }
 
 function renderNoteList() {
-  $('notesList').innerHTML = state.notes.length
-    ? state.notes.map((n) => `
+  const visible = currentFolder ? state.notes.filter((n) => (n.folder || '') === currentFolder) : state.notes;
+  $('notesList').innerHTML = visible.length
+    ? visible.map((n) => `
       <button type="button" class="note-item ${n.id === currentNoteId ? 'active' : ''}" data-note="${n.id}">
         <span class="note-item-title">${esc(n.title || 'Untitled note')}</span>
         <span class="note-item-snippet">${esc((n.content || '').slice(0, 60))}</span>
@@ -876,6 +884,7 @@ function renderNoteEditor() {
   if (!note) return;
   $('noteTitle').value = note.title;
   $('noteContent').value = note.content;
+  $('noteFolder').value = note.folder || '';
 }
 
 function renderNoteDeckSelect() {
@@ -885,7 +894,7 @@ function renderNoteDeckSelect() {
 }
 
 function createNote() {
-  const note = { id: uid(), title: 'Untitled note', content: '', created_at: nowIso(), updated_at: nowIso() };
+  const note = { id: uid(), title: 'Untitled note', content: '', folder: currentFolder, created_at: nowIso(), updated_at: nowIso() };
   state.notes.unshift(note);
   saveLocal();
   scheduleNotesSync();
@@ -901,12 +910,32 @@ function updateNote(id, fields) {
   saveLocal();
   scheduleNotesSync();
   renderNoteList();
+  renderFolders();
 }
 
 function deleteNote(id) {
   state.notes = state.notes.filter((n) => n.id !== id);
   saveLocal();
   if (state.session) supabase.from('notes').delete().eq('id', id).then(scheduleNotesSync);
+}
+
+function renderFolders() {
+  const folders = [...new Set(state.notes.map((n) => n.folder).filter(Boolean))].sort();
+  $('foldersList').innerHTML = [
+    `<button type="button" class="folder-item ${currentFolder === '' ? 'active' : ''}" data-folder="">All notes <span>${state.notes.length}</span></button>`,
+    ...folders.map((f) => `<button type="button" class="folder-item ${currentFolder === f ? 'active' : ''}" data-folder="${esc(f)}">${esc(f)} <span>${state.notes.filter((n) => n.folder === f).length}</span></button>`),
+  ].join('');
+  $('folderOptions').innerHTML = folders.map((f) => `<option value="${esc(f)}">`).join('');
+}
+
+function renderSidebar() {
+  renderFolders();
+  renderNoteList();
+}
+
+function setSidebarOpen(open) {
+  $('notesSidebar').classList.toggle('hidden', !open);
+  $('notesPage').classList.toggle('with-sidebar', open);
 }
 
 function renderNoteGenerated() {
@@ -933,6 +962,23 @@ $('notesList').addEventListener('click', (e) => {
   renderNoteEditor();
 });
 
+$('foldersList').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-folder]');
+  if (!btn) return;
+  currentFolder = btn.dataset.folder;
+  renderSidebar();
+});
+
+$('notesSidebarToggle').addEventListener('click', () => {
+  setSidebarOpen($('notesSidebar').classList.contains('hidden'));
+});
+
+$('notesSidebarClose').addEventListener('click', () => setSidebarOpen(false));
+
+$('noteFolder').addEventListener('input', () => {
+  if (currentNoteId) updateNote(currentNoteId, { folder: $('noteFolder').value.trim() });
+});
+
 $('noteTitle').addEventListener('input', () => {
   if (currentNoteId) updateNote(currentNoteId, { title: $('noteTitle').value });
 });
@@ -947,7 +993,7 @@ $('noteDeleteBtn').addEventListener('click', () => {
   if (!confirm(`Delete note "${note.title || 'Untitled note'}"?`)) return;
   deleteNote(currentNoteId);
   currentNoteId = state.notes[0] ? state.notes[0].id : null;
-  renderNoteList();
+  renderSidebar();
   renderNoteEditor();
 });
 
