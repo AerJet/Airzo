@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   uid, nowIso, newCard, gradeCard, dueCards,
-  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp, breakMinutes, focusXp, formatClock, formatMinutes, dateKey, buildHeatmap, currentStreak, shuffle,
+  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp, breakMinutes, focusXp, formatClock, formatMinutes, dateKey, buildHeatmap, currentStreak, bestStreak, shuffle,
 } from './engine.js';
 
 const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
@@ -40,9 +40,7 @@ function addXp(amount) {
   if (!state.session) return;
   clearTimeout(xpSyncTimer);
   xpSyncTimer = setTimeout(() => {
-    supabase.auth.updateUser({ data: { xp: state.xp } }).then(({ error }) => {
-      if (!error) setSyncStatus('Synced ✓');
-    });
+    supabase.auth.updateUser({ data: { xp: state.xp } }).then(() => {});
   }, 1500);
 }
 
@@ -52,10 +50,6 @@ function toast(message, type = 'success') {
   el.className = `app-alert ${type}`;
   clearTimeout(alertTimer);
   alertTimer = setTimeout(() => { el.className = 'app-alert'; }, 6000);
-}
-
-function setSyncStatus(text) {
-  $('syncStatus').textContent = text;
 }
 
 function loadLocal() {
@@ -75,7 +69,6 @@ function saveLocal() {
 
 function scheduleSync() {
   if (!state.session) return;
-  setSyncStatus('Syncing…');
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncNow, 800);
 }
@@ -83,7 +76,7 @@ function scheduleSync() {
 async function syncNow() {
   if (!state.session) return;
   const userId = state.session.user.id;
-  const { error } = await supabase.from('decks').upsert(
+  await supabase.from('decks').upsert(
     state.decks.map((d) => ({ ...d, user_id: userId }))
   ).then(async (res) => {
     if (res.error) return res;
@@ -91,7 +84,6 @@ async function syncNow() {
       state.cards.map((c) => ({ ...c, user_id: userId }))
     );
   });
-  setSyncStatus(error ? 'Sync failed' : 'Synced ✓');
 }
 
 async function pullMerge() {
@@ -99,10 +91,7 @@ async function pullMerge() {
     supabase.from('decks').select('*'),
     supabase.from('cards').select('*'),
   ]);
-  if (decksRes.error || cardsRes.error) {
-    setSyncStatus('Sync failed');
-    return;
-  }
+  if (decksRes.error || cardsRes.error) return;
   const merge = (local, remote) => {
     const map = new Map(local.map((item) => [item.id, item]));
     for (const row of remote) {
@@ -649,8 +638,15 @@ function renderHeatmap() {
   const today = new Date();
   const cells = buildHeatmap(state.activity, today, 12);
   const streak = currentStreak(state.activity, today);
-  const activeDays = Object.keys(state.activity).length;
-  $('streakLabel').textContent = `${streak}-day streak · ${activeDays} active day${activeDays === 1 ? '' : 's'}`;
+  const best = bestStreak(state.activity);
+  const activeDays = Object.keys(state.activity).filter((k) => state.activity[k] > 0).length;
+  $('streakLabel').textContent = `🔥 ${streak}-day streak · 🏆 best ${best} · 🗓 ${activeDays} active day${activeDays === 1 ? '' : 's'}`;
+  const todayCount = state.activity[dateKey(today)] || 0;
+  $('streakCta').textContent = todayCount
+    ? '✅ Studied today — come back tomorrow to grow your streak!'
+    : streak > 0
+      ? `📚 Study today to keep your ${streak}-day streak alive!`
+      : '📚 Study today to start your streak!';
   $('heatmap').innerHTML = cells.map((c) => `<span class="heat-cell l${c.level}${c.future ? ' future' : ''}" title="${c.date}: ${c.count}"></span>`).join('');
 }
 
