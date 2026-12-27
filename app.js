@@ -229,7 +229,7 @@ function renderDeck(id) {
 }
 
 function showView(name) {
-  const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus' };
+  const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus', progress: 'viewProgress' };
   for (const [key, id] of Object.entries(views)) {
     const el = $(id);
     el.hidden = key !== name;
@@ -424,6 +424,9 @@ function route() {
   } else if (parts[0] === 'focus') {
     showView('focus');
     renderFocus();
+  } else if (parts[0] === 'progress') {
+    showView('progress');
+    renderHeatmap();
   } else {
     showLibrary();
   }
@@ -493,7 +496,6 @@ function saveFocusStats() {
 }
 
 function renderFocus() {
-  renderHeatmap();
   if (focusSession) {
     $('focusSetup').hidden = true;
     $('focusTimer').hidden = false;
