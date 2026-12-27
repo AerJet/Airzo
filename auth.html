@@ -8,7 +8,6 @@
   <link rel="preconnect" href="https://googleapis.com">
   <link rel="preconnect" href="https://gstatic.com" crossorigin>
   <link href="https://googleapis.com" rel="stylesheet">
-  <script src="https://jsdelivr.net"></script>
   <style>
     .auth-shell {
       min-height: calc(100vh - 70px);
@@ -210,7 +209,6 @@
         <p id="authSubtitle">Sync your decks and study streaks across devices.</p>
       </div>
 
-      <!-- OAuth Buttons -->
       <div class="oauth-stack">
         <button type="button" class="btn oauth-btn" id="githubOAuthBtn">
           Continue with GitHub
@@ -222,7 +220,6 @@
 
       <div class="divider">OR WITH EMAIL</div>
 
-      <!-- Email + Password Form -->
       <form id="authForm">
         <div class="field-group">
           <label for="emailInput">EMAIL</label>
@@ -247,17 +244,10 @@
     </div>
   </main>
 
-  <script>
-    const SUPABASE_URL = 'https://supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_pXlctYCCkPobf7pAJZH8MQ_aGP0Uw21';
-    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  <script type="module">
+    import { createClient } from 'https://esm.sh';
 
-    // Redirect immediately if user already has an active session
-    supabaseClient.auth.getSession().then(({ data: { session } }) => {
-      if (session) window.location.href = 'app.html';
-    });
-
-    // Mode Toggle (Log in vs Sign up)
+    // 1. UI Mode Toggle (Log in vs Sign up)
     let mode = new URLSearchParams(window.location.search).get('mode') === 'signup' ? 'signup' : 'login';
 
     const tabLogin = document.getElementById('tabLogin');
@@ -297,7 +287,17 @@
       authAlert.className = `auth-alert ${type}`;
     }
 
-    // Email / Password Auth Handler
+    // 2. Initialize Supabase Client
+    const SUPABASE_URL = 'https://supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_pXlctYCCkPobf7pAJZH8MQ_aGP0Uw21';
+    const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // Redirect immediately if user already has an active session
+    supabaseClient.auth.getSession().then(({ data: { session } }) => {
+      if (session) window.location.href = 'app.html';
+    });
+
+    // 3. Email / Password Auth Handler
     authForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = document.getElementById('emailInput').value.trim();
@@ -335,7 +335,7 @@
       }
     });
 
-    // OAuth Handlers (GitHub & Google)
+    // 4. OAuth Handlers (GitHub & Google)
     async function signInWithOAuth(provider) {
       const { error } = await supabaseClient.auth.signInWithOAuth({
         provider,
