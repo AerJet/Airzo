@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>App — Airzo</title>
+  <link rel="stylesheet" href="welcome.css">
+  <style>
+    .app-shell {
+      min-height: calc(100vh - 70px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 24px;
+      text-align: center;
+    }
+
+    .app-shell p {
+      color: var(--ink-soft);
+      font-size: 0.94rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="navbar">
+    <div class="container nav-content">
+      <a href="index.html" class="logo">
+        <span class="logo-mark">A</span>
+        <span>Airzo</span>
+      </a>
+
+      <div class="nav-actions">
+        <button type="button" class="btn btn-ghost" id="logoutBtn">Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <div class="container">
+      <h1>Your study space.</h1>
+      <p id="appSubtitle">Loading your session…</p>
+    </div>
+  </main>
+
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+    const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_pXlctYCCkPobf7pAJZH8MQ_aGP0Uw21';
+    const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    supabaseClient.auth.getSession().then(({ data: { session } }) => {
+      if (!session) {
+        window.location.href = 'auth.html';
+        return;
+      }
+      document.getElementById('appSubtitle').textContent = `Signed in as ${session.user.email}`;
+    });
+
+    supabaseClient.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') window.location.href = 'auth.html';
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      await supabaseClient.auth.signOut();
+      window.location.href = 'auth.html';
+    });
+  </script>
+</body>
+</html>
