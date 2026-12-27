@@ -175,6 +175,25 @@ export function currentStreak(activity, today) {
   return streak;
 }
 
+export function bestStreak(activity) {
+  const days = Object.keys(activity).filter((k) => activity[k] > 0).sort();
+  let best = 0;
+  let run = 0;
+  let prev = null;
+  for (const key of days) {
+    if (prev) {
+      const next = new Date(`${prev}T12:00:00`);
+      next.setDate(next.getDate() + 1);
+      run = dateKey(next) === key ? run + 1 : 1;
+    } else {
+      run = 1;
+    }
+    best = Math.max(best, run);
+    prev = key;
+  }
+  return best;
+}
+
 export function shuffle(items, random = Math.random) {
   return shuffled(items, random);
 }
