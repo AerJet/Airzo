@@ -157,8 +157,19 @@
     .focus-clock { font-family: var(--font-mono); font-size: clamp(5rem, 12vw, 7rem); font-weight: 700; margin: 36px 0; letter-spacing: -0.02em; }
     .focus-stats { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
     .progress-wrap { max-width: 960px; margin: 0 auto; }
-    .notes-layout { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
-    @media (max-width: 760px) { .notes-layout { grid-template-columns: 1fr; } }
+    .notes-page { max-width: 1200px; margin: 0 auto; }
+    .notes-sidebar { position: fixed; top: 96px; left: 24px; bottom: 24px; width: 280px; overflow-y: auto; background: var(--surface); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 8px 8px 0 var(--ink); padding: 16px; z-index: 50; transition: transform 0.25s ease, opacity 0.25s ease; }
+    .notes-sidebar.hidden { transform: translateX(-120%); opacity: 0; pointer-events: none; }
+    .notes-page.with-sidebar .notes-main { margin-left: 320px; }
+    .sidebar-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 8px; }
+    .folders-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+    .folder-item { display: flex; justify-content: space-between; width: 100%; padding: 8px 10px; border: none; background: transparent; border-radius: 8px; cursor: pointer; font-size: 0.88rem; color: var(--ink); text-align: left; }
+    .folder-item.active, .folder-item:hover { background: var(--lime); }
+    .note-card-tools input { padding: 10px 12px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--bg); color: var(--ink); }
+    @media (max-width: 900px) {
+      .notes-page.with-sidebar .notes-main { margin-left: 0; }
+      .notes-sidebar { left: 12px; right: 12px; width: auto; }
+    }
     .notes-list { display: flex; flex-direction: column; gap: 8px; }
     .note-item { text-align: left; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); cursor: pointer; display: flex; flex-direction: column; gap: 4px; color: var(--ink); }
     .note-item.active { border-color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
@@ -437,40 +448,56 @@
     </section>
 
     <section id="viewNotes" hidden>
-      <div class="app-row">
-        <div>
-          <span class="eyebrow">NOTES</span>
-          <h1>Your notes</h1>
-        </div>
-        <button type="button" class="btn btn-primary" id="newNoteBtn">＋ New note</button>
-      </div>
-      <div class="notes-layout">
-        <div class="notes-list" id="notesList"></div>
-        <div class="notes-editor" id="noteEditor" hidden>
-          <input type="text" id="noteTitle" placeholder="Note title" class="note-title-input">
-          <textarea id="noteContent" rows="10" placeholder="Take your notes here… then turn them into flashcards below."></textarea>
-          <div class="note-card-tools">
-            <select id="noteDeck"></select>
-            <button type="button" class="btn btn-secondary" id="noteManualBtn">＋ Add card manually</button>
-            <button type="button" class="btn btn-primary" id="noteAiBtn">✨ Generate with AI</button>
-            <button type="button" class="btn btn-ghost" id="noteDeleteBtn">Delete note</button>
+      <div class="notes-page with-sidebar" id="notesPage">
+        <aside class="notes-sidebar" id="notesSidebar">
+          <div class="app-row" style="margin-bottom:12px;">
+            <h4 style="margin:0;">Notes &amp; folders</h4>
+            <button type="button" class="icon-btn" id="notesSidebarClose" style="color:var(--ink);">✕</button>
           </div>
-          <form id="noteManualForm" class="inline-form" hidden>
-            <select id="noteCardType">
-              <option value="qa">Q&amp;A card</option>
-              <option value="cloze">Cloze card</option>
-            </select>
-            <input type="text" id="noteCardQ" placeholder="Question or sentence with [...] gap" required>
-            <input type="text" id="noteCardA" placeholder="Answer" required>
-            <button type="submit" class="btn btn-primary">Add card</button>
-          </form>
-          <div id="noteGeneratedArea" hidden>
-            <h4>Generated cards</h4>
-            <div id="noteGeneratedList"></div>
-            <button type="button" class="btn btn-primary" id="noteAddGeneratedBtn">Add all to deck</button>
+          <h4 class="sidebar-label">Folders</h4>
+          <div id="foldersList" class="folders-list"></div>
+          <h4 class="sidebar-label">Notes</h4>
+          <div class="notes-list" id="notesList"></div>
+        </aside>
+        <div class="notes-main">
+          <div class="app-row">
+            <div>
+              <span class="eyebrow">NOTES</span>
+              <h1>Your notes</h1>
+            </div>
+            <div class="app-row" style="margin:0;">
+              <button type="button" class="btn btn-ghost" id="notesSidebarToggle">☰ Notes &amp; folders</button>
+              <button type="button" class="btn btn-primary" id="newNoteBtn">＋ New note</button>
+            </div>
           </div>
+          <div class="notes-editor" id="noteEditor" hidden>
+            <input type="text" id="noteTitle" placeholder="Note title" class="note-title-input">
+            <textarea id="noteContent" rows="12" placeholder="Take your notes here… then turn them into flashcards below."></textarea>
+            <div class="note-card-tools">
+              <select id="noteDeck"></select>
+              <input type="text" id="noteFolder" list="folderOptions" placeholder="Folder (e.g. Biology)">
+              <datalist id="folderOptions"></datalist>
+              <button type="button" class="btn btn-secondary" id="noteManualBtn">＋ Add card manually</button>
+              <button type="button" class="btn btn-primary" id="noteAiBtn">✨ Generate with AI</button>
+              <button type="button" class="btn btn-ghost" id="noteDeleteBtn">Delete note</button>
+            </div>
+            <form id="noteManualForm" class="inline-form" hidden>
+              <select id="noteCardType">
+                <option value="qa">Q&amp;A card</option>
+                <option value="cloze">Cloze card</option>
+              </select>
+              <input type="text" id="noteCardQ" placeholder="Question or sentence with [...] gap" required>
+              <input type="text" id="noteCardA" placeholder="Answer" required>
+              <button type="submit" class="btn btn-primary">Add card</button>
+            </form>
+            <div id="noteGeneratedArea" hidden>
+              <h4>Generated cards</h4>
+              <div id="noteGeneratedList"></div>
+              <button type="button" class="btn btn-primary" id="noteAddGeneratedBtn">Add all to deck</button>
+            </div>
+          </div>
+          <p class="muted" id="notesEmpty">No notes yet — create your first note.</p>
         </div>
-        <p class="muted" id="notesEmpty">No notes yet — create your first note.</p>
       </div>
     </section>
 
