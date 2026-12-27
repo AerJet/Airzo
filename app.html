@@ -9,6 +9,17 @@
   <style>
     .app-main { padding: 36px 0 64px; }
 
+    .view-enter { animation: viewIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes viewIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .deck-grid .deck-card { animation: cardIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes cardIn { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+    .btn { transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; }
+    .btn:hover { transform: translateY(-2px); }
+    @media (prefers-reduced-motion: reduce) {
+      .view-enter, .deck-grid .deck-card { animation: none; }
+      .btn:hover { transform: none; }
+    }
+
     .app-row {
       display: flex;
       align-items: center;
@@ -53,7 +64,13 @@
     .deck-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
     .deck-actions .btn { padding: 7px 12px; font-size: 0.8rem; box-shadow: none; }
 
-    .ingest-card { margin-bottom: 36px; padding: 36px; }
+    .ingest-card { margin-bottom: 36px; padding: 28px; }
+    .ingest-card summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 12px; }
+    .ingest-card summary::-webkit-details-marker { display: none; }
+    .ingest-summary-title { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; }
+    .ingest-summary-icon { margin-left: auto; font-family: var(--font-mono); font-size: 1.2rem; transition: transform 0.2s ease; }
+    .ingest-card[open] .ingest-summary-icon { transform: rotate(45deg); }
+    .ingest-card[open] summary { margin-bottom: 18px; }
     .ingest-card .app-row { margin-bottom: 18px; }
     .ingest-card h3 { margin-bottom: 10px; }
     .ingest-card > p { margin-bottom: 22px; }
@@ -195,7 +212,10 @@
 
     <section id="viewLibrary">
       <div class="app-row">
-        <h1>Your decks</h1>
+        <div>
+          <span class="eyebrow">YOUR LIBRARY</span>
+          <h1>Your decks</h1>
+        </div>
         <div class="app-row" style="margin:0;">
           <button type="button" class="btn btn-secondary" id="newDeckBtn">New deck</button>
           <button type="button" class="btn btn-secondary" id="weakBtn">Weak cards (<span id="weakCount">0</span>)</button>
@@ -212,9 +232,12 @@
       <div class="deck-grid" id="deckGrid"></div>
       <p class="muted" id="emptyDecks">No decks yet — create one below or generate cards from your notes.</p>
 
-      <div class="bento-card ingest-card">
-        <div class="bento-tag">01 · MULTI-SOURCE INGEST</div>
-        <h3>Turn notes into flashcards</h3>
+      <details class="bento-card ingest-card" id="ingestDetails">
+        <summary>
+          <span class="bento-tag">01 · MULTI-SOURCE INGEST</span>
+          <span class="ingest-summary-title">Import &amp; generate flashcards</span>
+          <span class="ingest-summary-icon">＋</span>
+        </summary>
         <p>Paste lecture notes, upload a PDF, or fetch a YouTube transcript — then generate Q&amp;A and cloze cards with AI. If the AI is unavailable, cards are generated locally in your browser instead.</p>
 
         <textarea id="ingestText" rows="8" placeholder="Paste lecture notes, definitions, formulas…"></textarea>
@@ -236,7 +259,7 @@
           <div id="generatedList"></div>
           <button type="button" class="btn btn-primary" id="addGeneratedBtn">Add all to deck</button>
         </div>
-      </div>
+      </details>
 
       <div class="bento-card" id="activityCard">
         <div class="bento-tag">STUDY ACTIVITY</div>
@@ -249,7 +272,10 @@
 
     <section id="viewDeck" hidden>
       <div class="app-row">
-        <h1 id="deckTitle"></h1>
+        <div>
+          <span class="eyebrow">DECK</span>
+          <h1 id="deckTitle"></h1>
+        </div>
         <div class="app-row" style="margin:0;">
           <a id="deckReviewLink" href="#" class="btn btn-primary">Review →</a>
           <a id="deckQuizLink" href="#" class="btn btn-secondary">Quiz →</a>
@@ -277,7 +303,10 @@
 
     <section id="viewReview" hidden>
       <div class="app-row">
-        <h1>Review</h1>
+        <div>
+          <span class="eyebrow">ACTIVE RECALL</span>
+          <h1>Review</h1>
+        </div>
         <span class="sync-status" id="reviewProgress"></span>
         <a href="#/" class="btn btn-ghost">Exit</a>
       </div>
@@ -309,7 +338,10 @@
     </section>
     <section id="viewQuiz" hidden>
       <div class="app-row">
-        <h1>Quiz</h1>
+        <div>
+          <span class="eyebrow">QUICK TEST</span>
+          <h1>Quiz</h1>
+        </div>
         <span class="sync-status" id="quizProgress"></span>
         <button type="button" class="btn btn-ghost" id="quizExitBtn">Exit</button>
       </div>
@@ -351,7 +383,10 @@
 
     <section id="viewFocus" hidden>
       <div class="app-row">
-        <h1>Focus timer</h1>
+        <div>
+          <span class="eyebrow">DEEP WORK</span>
+          <h1>Focus timer</h1>
+        </div>
         <a href="#/" class="btn btn-ghost">← Library</a>
       </div>
 

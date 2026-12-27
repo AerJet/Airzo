@@ -176,11 +176,11 @@ function deleteDeck(id) {
 function renderDeckGrid() {
   const grid = $('deckGrid');
   $('emptyDecks').hidden = state.decks.length > 0;
-  grid.innerHTML = state.decks.map((d) => {
+  grid.innerHTML = state.decks.map((d, i) => {
     const cards = deckCards(d.id);
     const due = dueCards(cards).length;
     return `
-      <article class="bento-card deck-card">
+      <article class="bento-card deck-card" style="animation-delay:${i * 60}ms">
         <div class="bento-tag">DECK</div>
         <h3>${esc(d.name)}</h3>
         <span class="deck-meta">${cards.length} cards · ${due} due</span>
@@ -188,8 +188,6 @@ function renderDeckGrid() {
           <a class="btn btn-primary" href="#/review/${d.id}">Review</a>
           <a class="btn btn-secondary" href="#/deck/${d.id}">Open</a>
           <button type="button" class="btn btn-ghost" data-action="quiz" data-deck="${d.id}">Quiz</button>
-          <button type="button" class="btn btn-ghost" data-action="export" data-format="json" data-deck="${d.id}">JSON</button>
-          <button type="button" class="btn btn-ghost" data-action="delete" data-deck="${d.id}">Delete</button>
         </div>
       </article>`;
   }).join('');
@@ -242,11 +240,16 @@ function renderDeck(id) {
 }
 
 function showView(name) {
-  $('viewLibrary').hidden = name !== 'library';
-  $('viewDeck').hidden = name !== 'deck';
-  $('viewReview').hidden = name !== 'review';
-  $('viewQuiz').hidden = name !== 'quiz';
-  $('viewFocus').hidden = name !== 'focus';
+  const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus' };
+  for (const [key, id] of Object.entries(views)) {
+    const el = $(id);
+    el.hidden = key !== name;
+    if (key === name) {
+      el.classList.remove('view-enter');
+      void el.offsetWidth;
+      el.classList.add('view-enter');
+    }
+  }
 }
 
 function showLibrary() {
@@ -911,14 +914,8 @@ $('newDeckForm').addEventListener('submit', (e) => {
 });
 
 $('deckGrid').addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-action]');
-  if (!btn) return;
-  if (btn.dataset.action === 'export') exportDeck(btn.dataset.deck, btn.dataset.format);
-  if (btn.dataset.action === 'quiz') location.hash = `#/quiz/${btn.dataset.deck}`;
-  if (btn.dataset.action === 'delete') {
-    const deck = state.decks.find((d) => d.id === btn.dataset.deck);
-    if (deck && confirm(`Delete deck "${deck.name}" and all its cards?`)) deleteDeck(deck.id);
-  }
+  const btn = e.target.closest('[data-action="quiz"]');
+  if (btn) location.hash = `#/quiz/${btn.dataset.deck}`;
 });
 
 $('generateBtn').addEventListener('click', async () => {
@@ -943,6 +940,7 @@ $('generateBtn').addEventListener('click', async () => {
     }
     generated = cards;
     if (!generated.length) throw new Error('No cards generated — try more text.');
+    $('ingestDetails').open = true;
     renderGenerated();
     if (!usedFallback) toast(`Generated ${generated.length} cards — review them below.`);
   } catch (err) {
@@ -967,6 +965,7 @@ $('addGeneratedBtn').addEventListener('click', () => {
   const deck = state.decks.find((d) => d.id === deckId);
   generated = [];
   renderGenerated();
+  $('ingestDetails').open = false;
   toast(`Added cards to "${deck ? deck.name : 'deck'}".`);
   render();
 });
