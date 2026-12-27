@@ -247,7 +247,6 @@ function showLibrary() {
   renderDeckGrid();
   renderDeckSelect();
   $('weakCount').textContent = state.cards.filter((c) => c.lapses > 0).length;
-  renderHeatmap();
 }
 
 function exportDeck(deckId, format) {
@@ -494,6 +493,7 @@ function saveFocusStats() {
 }
 
 function renderFocus() {
+  renderHeatmap();
   if (focusSession) {
     $('focusSetup').hidden = true;
     $('focusTimer').hidden = false;
@@ -636,7 +636,7 @@ function logActivity() {
 
 function renderHeatmap() {
   const today = new Date();
-  const cells = buildHeatmap(state.activity, today, 12);
+  const cells = buildHeatmap(state.activity, today, 26);
   const streak = currentStreak(state.activity, today);
   const best = bestStreak(state.activity);
   const activeDays = Object.keys(state.activity).filter((k) => state.activity[k] > 0).length;
