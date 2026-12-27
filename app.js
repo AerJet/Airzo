@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   uid, nowIso, newCard, gradeCard, dueCards,
-  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp, breakMinutes, focusXp, formatClock, formatMinutes,
+  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp, breakMinutes, focusXp, formatClock, formatMinutes, dateKey, buildHeatmap, currentStreak, shuffle,
 } from './engine.js';
 
 const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
@@ -16,10 +16,14 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-const state = { decks: [], cards: [], session: null, xp: 0, focusStats: { minutes: 0, sessions: 0 } };
+const state = { decks: [], cards: [], session: null, xp: 0, focusStats: { minutes: 0, sessions: 0 }, activity: {} };
 let generated = [];
 let generatedDeckId = null;
 let review = null;
+let quiz = null;
+let cmdCommands = [];
+let cmdMatches = [];
+let cmdIndex = 0;
 let syncTimer = null;
 let xpSyncTimer = null;
 let alertTimer = null;
@@ -183,6 +187,7 @@ function renderDeckGrid() {
         <div class="deck-actions">
           <a class="btn btn-primary" href="#/review/${d.id}">Review</a>
           <a class="btn btn-secondary" href="#/deck/${d.id}">Open</a>
+          <button type="button" class="btn btn-ghost" data-action="quiz" data-deck="${d.id}">Quiz</button>
           <button type="button" class="btn btn-ghost" data-action="export" data-format="json" data-deck="${d.id}">JSON</button>
           <button type="button" class="btn btn-ghost" data-action="delete" data-deck="${d.id}">Delete</button>
         </div>
@@ -222,6 +227,7 @@ function renderDeck(id) {
   const cards = deckCards(id);
   $('deckTitle').textContent = deck.name;
   $('deckReviewLink').href = `#/review/${id}`;
+  $('deckQuizLink').href = `#/quiz/${id}`;
   $('emptyCards').hidden = cards.length > 0;
   $('cardList').innerHTML = cards.map((c) => `
     <div class="card-row">
@@ -239,6 +245,7 @@ function showView(name) {
   $('viewLibrary').hidden = name !== 'library';
   $('viewDeck').hidden = name !== 'deck';
   $('viewReview').hidden = name !== 'review';
+  $('viewQuiz').hidden = name !== 'quiz';
   $('viewFocus').hidden = name !== 'focus';
 }
 
@@ -247,6 +254,8 @@ function showLibrary() {
   showView('library');
   renderDeckGrid();
   renderDeckSelect();
+  $('weakCount').textContent = state.cards.filter((c) => c.lapses > 0).length;
+  renderHeatmap();
 }
 
 function exportDeck(deckId, format) {
@@ -277,16 +286,22 @@ function reviewDistractorPool() {
 }
 
 function startReview(deckId) {
-  const deck = deckId && deckId !== 'all' ? state.decks.find((d) => d.id === deckId) : null;
-  const pool = deck ? deckCards(deck.id) : state.cards;
+  const weakOnly = deckId === 'weak';
+  const deck = !weakOnly && deckId && deckId !== 'all' ? state.decks.find((d) => d.id === deckId) : null;
+  const pool = weakOnly
+    ? state.cards.filter((c) => c.lapses > 0).sort((a, b) => b.lapses - a.lapses)
+    : deck ? deckCards(deck.id) : state.cards;
   const distractorPool = pool.length >= 3 ? pool : state.cards;
-  const queue = dueCards(pool)
+  const duePool = weakOnly ? pool : dueCards(pool);
+  const queue = duePool
     .filter((c) => buildOptions(c, distractorPool) !== null)
     .map((c) => c.id);
   if (!queue.length) {
-    const message = pool.length < 3
-      ? 'Add at least 3 cards with different answers to start reviewing.'
-      : 'No cards due right now — nice work!';
+    const message = weakOnly
+      ? 'No weak cards — nice work! Cards you miss will appear here.'
+      : pool.length < 3
+        ? 'Add at least 3 cards with different answers to start reviewing.'
+        : 'No cards due right now — nice work!';
     toast(message, 'success');
     location.hash = '#/';
     return;
@@ -294,8 +309,8 @@ function startReview(deckId) {
   review = {
     queue,
     idx: 0,
-    deckId: deck ? deck.id : null,
-    deckName: deck ? deck.name : 'All decks',
+    deckId: weakOnly ? null : deck ? deck.id : null,
+    deckName: weakOnly ? 'Weak cards' : deck ? deck.name : 'All decks',
     streak: 0,
     bestStreak: 0,
     stats: { good: 0, again: 0 },
@@ -358,6 +373,7 @@ function chooseOption(btn) {
     scheduleSync();
     const gained = xpForAnswer(review.hadWrong);
     addXp(gained);
+    logActivity();
     review.stats[grade] += 1;
     review.streak = review.hadWrong ? review.streak : review.streak + 1;
     review.bestStreak = Math.max(review.bestStreak, review.streak);
@@ -405,11 +421,15 @@ async function extractPdfText(file) {
 
 function route() {
   const parts = (location.hash || '#/').replace(/^#\//, '').split('/');
+  if (parts[0] !== 'quiz') cancelQuiz();
   if (parts[0] === 'deck' && parts[1]) {
     showView('deck');
     renderDeck(parts[1]);
   } else if (parts[0] === 'review') {
     startReview(parts[1] || 'all');
+  } else if (parts[0] === 'quiz' && parts[1]) {
+    showView('quiz');
+    renderQuiz(parts[1]);
   } else if (parts[0] === 'focus') {
     showView('focus');
     renderFocus();
@@ -545,6 +565,7 @@ function completeFocusPhase() {
     state.focusStats.sessions += 1;
     state.focusStats.minutes += focusSession.minutes;
     saveFocusStats();
+    logActivity();
     playChime();
     const breakMins = breakMinutes(focusSession.minutes);
     notify('Focus complete!', `+${gained} XP · break: ${breakMins} min`);
@@ -608,6 +629,264 @@ $('focusCancelBtn').addEventListener('click', () => {
   renderFocus();
 });
 
+let activitySyncTimer = null;
+
+function logActivity() {
+  const key = dateKey(new Date());
+  state.activity[key] = (state.activity[key] || 0) + 1;
+  localStorage.setItem('airzo.activity', JSON.stringify(state.activity));
+  if (!state.session) return;
+  clearTimeout(activitySyncTimer);
+  activitySyncTimer = setTimeout(() => {
+    supabase.auth.updateUser({ data: { activity: state.activity } }).then(() => {});
+  }, 2000);
+}
+
+function renderHeatmap() {
+  const today = new Date();
+  const cells = buildHeatmap(state.activity, today, 12);
+  const streak = currentStreak(state.activity, today);
+  const activeDays = Object.keys(state.activity).length;
+  $('streakLabel').textContent = `${streak}-day streak · ${activeDays} active day${activeDays === 1 ? '' : 's'}`;
+  $('heatmap').innerHTML = cells.map((c) => `<span class="heat-cell l${c.level}${c.future ? ' future' : ''}" title="${c.date}: ${c.count}"></span>`).join('');
+}
+
+function cancelQuiz() {
+  if (quiz) {
+    clearInterval(quiz.timerId);
+    quiz = null;
+  }
+}
+
+function renderQuiz(deckId) {
+  if (quiz && !quiz.done) {
+    $('quizSetup').hidden = true;
+    $('quizPlay').hidden = false;
+    $('quizDone').hidden = true;
+    updateQuizTimer();
+    return;
+  }
+  quiz = null;
+  $('quizSetup').hidden = false;
+  $('quizPlay').hidden = true;
+  $('quizDone').hidden = true;
+  $('quizDeck').innerHTML = state.decks.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  if (deckId && state.decks.some((d) => d.id === deckId)) $('quizDeck').value = deckId;
+}
+
+function startQuiz(deckId, count, minutes) {
+  const deck = state.decks.find((d) => d.id === deckId);
+  if (!deck) return toast('Choose a deck first.', 'error');
+  const pool = deckCards(deckId);
+  const distractorPool = pool.length >= 3 ? pool : state.cards;
+  const eligible = pool.filter((c) => buildOptions(c, distractorPool) !== null);
+  if (!eligible.length) return toast('This deck needs at least 3 cards with different answers to quiz.', 'error');
+  const n = Math.max(1, Math.min(count || 10, eligible.length));
+  const items = shuffle(eligible).slice(0, n).map((c) => ({ cardId: c.id, options: buildOptions(c, distractorPool) }));
+  quiz = {
+    deckId,
+    deckName: deck.name,
+    items,
+    idx: 0,
+    answers: [],
+    endsAt: Date.now() + (minutes || 5) * 60000,
+    timerId: null,
+    done: false,
+  };
+  $('quizSetup').hidden = true;
+  $('quizDone').hidden = true;
+  $('quizPlay').hidden = false;
+  $('quizDeckChip').textContent = `📚 ${deck.name}`;
+  quiz.timerId = setInterval(tickQuiz, 250);
+  renderQuizPlay();
+}
+
+function renderQuizPlay() {
+  const item = quiz.items[quiz.idx];
+  const card = state.cards.find((c) => c.id === item.cardId);
+  if (!card) return;
+  $('quizProgress').textContent = `Question ${quiz.idx + 1} / ${quiz.items.length}`;
+  $('quizQuestion').textContent = card.question;
+  $('quizOptions').innerHTML = item.options.map((option, i) => `
+    <button type="button" class="choice-btn" data-key="${i + 1}" data-index="${i}">
+      <kbd>${i + 1}</kbd>
+      <span>${esc(option)}</span>
+    </button>`).join('');
+  updateQuizTimer();
+}
+
+function answerQuiz(index) {
+  if (!quiz || quiz.done) return;
+  const item = quiz.items[quiz.idx];
+  const card = state.cards.find((c) => c.id === item.cardId);
+  quiz.answers.push({ cardId: card.id, correct: item.options[index] === card.answer });
+  quiz.idx += 1;
+  if (quiz.idx >= quiz.items.length) finishQuiz();
+  else renderQuizPlay();
+}
+
+function tickQuiz() {
+  if (!quiz || quiz.done) return;
+  updateQuizTimer();
+  if (Date.now() >= quiz.endsAt) finishQuiz();
+}
+
+function updateQuizTimer() {
+  if (!quiz) return;
+  const remaining = Math.max(0, Math.round((quiz.endsAt - Date.now()) / 1000));
+  $('quizTimer').textContent = formatClock(remaining);
+}
+
+function finishQuiz() {
+  if (!quiz || quiz.done) return;
+  clearInterval(quiz.timerId);
+  quiz.done = true;
+  let correctCount = 0;
+  const results = quiz.items.map((item) => {
+    const card = state.cards.find((c) => c.id === item.cardId);
+    const answer = quiz.answers.find((a) => a.cardId === item.cardId);
+    const correct = Boolean(answer && answer.correct);
+    const updated = gradeCard(card, correct ? 'good' : 'again');
+    state.cards = state.cards.map((c) => (c.id === card.id ? updated : c));
+    if (correct) {
+      correctCount += 1;
+      logActivity();
+    }
+    return { question: card.question, answer: card.answer, correct };
+  });
+  saveLocal();
+  scheduleSync();
+  const gained = correctCount * xpForAnswer(false);
+  if (gained) addXp(gained);
+  $('quizPlay').hidden = true;
+  $('quizSetup').hidden = true;
+  $('quizDone').hidden = false;
+  $('quizProgress').textContent = '';
+  $('quizScore').textContent = `${correctCount} / ${quiz.items.length} correct`;
+  $('quizSummary').textContent = `+${gained} XP · wrong and unanswered cards rescheduled in spaced repetition`;
+  $('quizReviewList').innerHTML = results.map((r) => `
+    <div class="card-row">
+      <div>
+        <div class="card-q">${esc(r.question)}</div>
+        <div class="card-a">Answer: ${esc(r.answer)}</div>
+      </div>
+      <span class="card-meta">${r.correct ? '✓ Correct' : '✗ Missed'}</span>
+    </div>`).join('');
+}
+
+function buildCommands() {
+  const cmds = [
+    { label: 'Go to Library', run: () => { location.hash = '#/'; } },
+    { label: 'Review due cards', run: () => { location.hash = '#/review/all'; } },
+    { label: 'Weak cards trainer', run: () => { location.hash = '#/review/weak'; } },
+    { label: 'Focus timer', run: () => { location.hash = '#/focus'; } },
+    { label: 'New deck', run: () => { location.hash = '#/'; $('newDeckForm').hidden = false; $('newDeckName').focus(); } },
+  ];
+  for (const d of state.decks) {
+    cmds.push({ label: `Open deck: ${d.name}`, run: () => { location.hash = `#/deck/${d.id}`; } });
+    cmds.push({ label: `Review deck: ${d.name}`, run: () => { location.hash = `#/review/${d.id}`; } });
+    cmds.push({ label: `Quiz deck: ${d.name}`, run: () => { location.hash = `#/quiz/${d.id}`; } });
+  }
+  cmds.push({ label: 'Log out', run: () => { supabase.auth.signOut().then(() => { location.href = 'auth.html'; }); } });
+  return cmds;
+}
+
+function openPalette() {
+  cmdCommands = buildCommands();
+  cmdMatches = [];
+  cmdIndex = 0;
+  $('cmdOverlay').hidden = false;
+  $('cmdInput').value = '';
+  renderCmdList('');
+  $('cmdInput').focus();
+}
+
+function closePalette() {
+  $('cmdOverlay').hidden = true;
+}
+
+function renderCmdList(filter) {
+  const q = filter.toLowerCase();
+  cmdMatches = cmdCommands.filter((c) => c.label.toLowerCase().includes(q));
+  if (cmdIndex >= cmdMatches.length) cmdIndex = 0;
+  $('cmdList').innerHTML = cmdMatches.length
+    ? cmdMatches.map((c, i) => `<li data-index="${i}" class="${i === cmdIndex ? 'active' : ''}">${esc(c.label)}</li>`).join('')
+    : '<li class="muted">No matches</li>';
+}
+
+function runCommand(index) {
+  const cmd = cmdMatches[index];
+  closePalette();
+  if (cmd) cmd.run();
+}
+
+$('weakBtn').addEventListener('click', () => { location.hash = '#/review/weak'; });
+
+$('quizForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  startQuiz($('quizDeck').value, Number($('quizCount').value), Number($('quizMinutes').value));
+});
+
+$('quizExitBtn').addEventListener('click', () => {
+  cancelQuiz();
+  location.hash = '#/';
+});
+
+$('quizOptions').addEventListener('click', (e) => {
+  const btn = e.target.closest('.choice-btn');
+  if (btn) answerQuiz(Number(btn.dataset.index));
+});
+
+document.addEventListener('keydown', (e) => {
+  if (!$('cmdOverlay').hidden) return;
+  if ($('viewQuiz').hidden || !quiz || quiz.done) return;
+  if (['1', '2', '3'].includes(e.key)) {
+    const btn = $('quizOptions').querySelector(`.choice-btn[data-key="${e.key}"]`);
+    if (btn) answerQuiz(Number(btn.dataset.index));
+  }
+});
+
+$('cmdBtn').addEventListener('click', openPalette);
+
+$('cmdInput').addEventListener('input', () => {
+  cmdIndex = 0;
+  renderCmdList($('cmdInput').value);
+});
+
+$('cmdInput').addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Escape') closePalette();
+  else if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    cmdIndex = Math.min(cmdIndex + 1, cmdMatches.length - 1);
+    renderCmdList($('cmdInput').value);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    cmdIndex = Math.max(0, cmdIndex - 1);
+    renderCmdList($('cmdInput').value);
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    runCommand(cmdIndex);
+  }
+});
+
+$('cmdList').addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-index]');
+  if (li) runCommand(Number(li.dataset.index));
+});
+
+$('cmdOverlay').addEventListener('click', (e) => {
+  if (e.target === $('cmdOverlay')) closePalette();
+});
+
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if ($('cmdOverlay').hidden) openPalette();
+    else closePalette();
+  }
+});
+
 $('logoutBtn').addEventListener('click', async () => {
   await supabase.auth.signOut();
   location.href = 'auth.html';
@@ -635,6 +914,7 @@ $('deckGrid').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-action]');
   if (!btn) return;
   if (btn.dataset.action === 'export') exportDeck(btn.dataset.deck, btn.dataset.format);
+  if (btn.dataset.action === 'quiz') location.hash = `#/quiz/${btn.dataset.deck}`;
   if (btn.dataset.action === 'delete') {
     const deck = state.decks.find((d) => d.id === btn.dataset.deck);
     if (deck && confirm(`Delete deck "${deck.name}" and all its cards?`)) deleteDeck(deck.id);
@@ -771,6 +1051,7 @@ $('reviewOptions').addEventListener('click', (e) => {
 $('reviewNextBtn').addEventListener('click', nextReviewCard);
 
 document.addEventListener('keydown', (e) => {
+  if (!$('cmdOverlay').hidden) return;
   if ($('viewReview').hidden || !review) return;
   if (['1', '2', '3'].includes(e.key)) {
     const btn = $('reviewOptions').querySelector(`.choice-btn[data-key="${e.key}"]`);
@@ -847,6 +1128,17 @@ async function initApp() {
   };
   localStorage.setItem('airzo.focusStats', JSON.stringify(state.focusStats));
   renderFocusStats();
+  let localActivity = {};
+  try {
+    localActivity = JSON.parse(localStorage.getItem('airzo.activity') || '{}');
+  } catch {}
+  const metaActivity = session.user.user_metadata?.activity || {};
+  const activity = { ...localActivity };
+  for (const [k, v] of Object.entries(metaActivity)) {
+    activity[k] = Math.max(activity[k] || 0, Number(v) || 0);
+  }
+  state.activity = activity;
+  localStorage.setItem('airzo.activity', JSON.stringify(activity));
   loadLocal();
   route();
   await pullMerge();
