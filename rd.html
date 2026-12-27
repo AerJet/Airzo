@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Roadmap — Airzo</title>
+  <link rel="stylesheet" href="welcome.css">
+  <link rel="preconnect" href="https://googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <style>
+    .rd-hero {
+      padding: 68px 0 40px;
+    }
+
+    .rd-hero h1 {
+      font-size: clamp(2.5rem, 5vw, 3.8rem);
+      font-weight: 700;
+      line-height: 1.06;
+      letter-spacing: -0.04em;
+      margin-bottom: 18px;
+    }
+
+    .rd-stage {
+      padding: 36px 0 52px;
+    }
+
+    .stage-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+      padding-bottom: 14px;
+      border-bottom: 1.5px solid var(--border);
+    }
+
+    .stage-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .stage-title-group h2 {
+      font-size: clamp(1.5rem, 3vw, 2rem);
+      letter-spacing: -0.03em;
+    }
+
+    .status-badge {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1.5px solid var(--ink);
+      text-transform: uppercase;
+    }
+
+    .status-live {
+      background: var(--lime);
+      color: var(--ink);
+    }
+
+    .status-next {
+      background: #eef2ff;
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .status-future {
+      background: var(--ink);
+      color: #ffffff;
+    }
+
+    .stage-sub {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+    }
+
+    .rd-list {
+      list-style: none;
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rd-list li {
+      font-size: 0.94rem;
+      color: var(--ink-soft);
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .rd-list li::before {
+      content: "→";
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .dark-card .rd-list li {
+      color: #d1d5db;
+    }
+
+    .dark-card .rd-list li::before {
+      color: var(--lime);
+    }
+  </style>
+</head>
+<body>
+
+  <header class="navbar">
+    <div class="container nav-content">
+      <a href="index.html" class="logo">
+        <span class="logo-mark">A</span>
+        <span>Airzo</span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="index.html#how">How it works</a>
+        <a href="index.html#compare">Why switch</a>
+        <a href="rd.html" style="color: var(--ink); font-weight: 700;">Roadmap</a>
+        <a href="https://github.com" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="index.html" class="btn btn-ghost">← Back home</a>
+        <a href="index.html" class="btn btn-primary" id="getStartedBtn">Start free →</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Roadmap Header -->
+    <section class="rd-hero">
+      <div class="container reveal">
+        <div class="pill">
+          <span class="pulse-dot"></span>
+          <span>PUBLIC ROADMAP · BUILT IN THE OPEN</span>
+        </div>
+
+        <h1>From instant flashcards to<br>the first <span class="marker-highlight">open-source e-office.</span></h1>
+
+        <p class="lead">
+          Airzo starts laser-focused on fast, zero-paywall active recall for students—and grows into live co-focusing rooms, AI study crews, and remote Team HQs.
+        </p>
+      </div>
+    </section>
+
+    <!-- Phase 1: v1 -->
+    <section class="rd-stage">
+      <div class="container">
+        <div class="stage-header reveal">
+          <div class="stage-title-group">
+            <h2>v1 · Instant Active Recall</h2>
+            <span class="status-badge status-live">Shipping Now</span>
+          </div>
+          <span class="stage-sub">Core student utility · 100% Free &amp; Open Source</span>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card reveal">
+            <div class="bento-tag">01 · MULTI-SOURCE INGEST</div>
+            <h3>Notes, PDFs &amp; YouTube</h3>
+            <p>Drop in messy lecture slides, 80-page PDFs, or YouTube lecture links to generate cloze and Q&amp;A cards in seconds.</p>
+            <ul class="rd-list">
+              <li>Clickable YouTube video timestamps on every card</li>
+              <li>Automatic formula and definition extraction</li>
+            </ul>
+          </article>
+
+          <article class="bento-card reveal" style="--delay: 0.08s;">
+            <div class="bento-tag">02 · FLOW-STATE REVIEW</div>
+            <h3>Keyboard-First Engine</h3>
+            <p>Review hundreds of cards at top speed with built-in spaced repetition and zero UI clutter.</p>
+            <ul class="rd-list">
+              <li>1–3 number keys &amp; spacebar shortcuts</li>
+              <li>Local-first storage with instant load times</li>
+            </ul>
+          </article>
+
+          <article class="bento-card reveal" style="--delay: 0.12s;">
+            <div class="bento-tag">03 · DATA FREEDOM</div>
+            <h3>Open Export &amp; BYOK</h3>
+            <p>Never get locked into a proprietary walled garden. Your decks stay portable forever.</p>
+            <ul class="rd-list">
+              <li>Clean Markdown, JSON &amp; Anki (.apkg) export</li>
+              <li>Bring-Your-Own-Key or local model support</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Phase 2: v2 -->
+    <section class="rd-stage">
+      <div class="container">
+        <div class="stage-header reveal">
+          <div class="stage-title-group">
+            <h2>v2 · Co-Focusing &amp; Study Crews</h2>
+            <span class="status-badge status-next">Up Next</span>
+          </div>
+          <span class="stage-sub">Multiplayer accountability · Earned XP</span>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-wide reveal">
+            <div class="bento-tag">04 · LIVE STUDY ROOMS</div>
+            <h3>Co-focus together in real time.</h3>
+            <p>Join ambient study lounges with shared Pomodoro timers, live active-student counters, and distraction-free accountability.</p>
+            <ul class="rd-list">
+              <li>Subject-specific rooms (CS, Medicine, Languages, Exam Prep)</li>
+              <li>100% earned XP and streaks—never pay-to-win</li>
+            </ul>
+          </article>
+
+          <article class="bento-card reveal" style="--delay: 0.08s;">
+            <div class="bento-tag">05 · AI STUDY BOTS</div>
+            <h3>Study Bot Crews</h3>
+            <p>Helpful, clearly labeled AI companions inside focus rooms to keep momentum high.</p>
+            <ul class="rd-list">
+              <li>Quizmaster Bot for break-time speed drills</li>
+              <li>Socratic Tutor Bot for instant card explanations</li>
+            </ul>
+          </article>
+
+          <article class="bento-card bento-wide reveal" style="--delay: 0.12s;">
+            <div class="bento-tag">06 · SUSTAINABLE MONETIZATION</div>
+            <h3>Curated In-World Billboards</h3>
+            <p>Keeping Airzo free forever for students through non-intrusive, paper-and-ink styled posters inside public lounges—never inside your flashcard deck.</p>
+            <div class="format-pills">
+              <span>Zero Deck Ads</span>
+              <span>Auto-Styled Posters</span>
+              <span>Student-Relevant Sponsors</span>
+            </div>
+          </article>
+
+          <article class="bento-card reveal" style="--delay: 0.16s;">
+            <div class="bento-tag">07 · YOUTUBE FLYWHEEL</div>
+            <h3>Public Companion Decks</h3>
+            <p>One-click decks paired with YouTube exam speedruns and study-with-me guides.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Phase 3: v3 -->
+    <section class="rd-stage">
+      <div class="container">
+        <div class="stage-header reveal">
+          <div class="stage-title-group">
+            <h2>v3 · The Open-Source E-Office</h2>
+            <span class="status-badge status-future">Future Vision</span>
+          </div>
+          <span class="stage-sub">Remote Team HQs · B2B &amp; Enterprise</span>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-wide dark-card reveal">
+            <div class="bento-tag">08 · REMOTE WORK FROM HOME</div>
+            <h3>Virtual Team HQs for distributed companies.</h3>
+            <p>A fast, ambient e-office where remote teams work side by side, onboard new hires asynchronously, and keep company knowledge sharp without micromanagement.</p>
+            <ul class="rd-list">
+              <li>Private company lounges with custom internal posters</li>
+              <li>Async training decks from SOPs, Loom videos &amp; repos</li>
+            </ul>
+          </article>
+
+          <article class="bento-card dark-card reveal" style="--delay: 0.08s;">
+            <div class="bento-tag">09 · COMPANY BOT CREWS</div>
+            <h3>Automated Ops &amp; Training</h3>
+            <p>Deploy specialized bots grounded strictly in your team's private docs.</p>
+            <ul class="rd-list">
+              <li>Onboarding Buddy &amp; Policy Watcher Bots</li>
+              <li>Sales Objection Roleplay &amp; Release Trainers</li>
+            </ul>
+          </article>
+
+          <article class="bento-card reveal" style="--delay: 0.12s;">
+            <div class="bento-tag">10 · LEARNER &amp; SPONSOR CRM</div>
+            <h3>Built-in Readiness &amp; Leads</h3>
+            <p>Lightweight cohort progress tracking for remote managers and opt-in lead capture + webhooks for billboard sponsors.</p>
+          </article>
+
+          <article class="bento-card bento-wide reveal" style="--delay: 0.16s;">
+            <div class="bento-tag">11 · COMMUNITY GEAR</div>
+            <h3>Post-Revenue Airzo Merch</h3>
+            <p>Zero-inventory drops designed around Airzo's dot-grid and Electric Lime aesthetic—dot-grid notebooks, shortcut desk mats, and heavyweight hoodies.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom CTA -->
+    <section class="bottom-cta">
+      <div class="container reveal">
+        <div class="cta-slab">
+          <h2>Want to shape what we build next?</h2>
+          <p>Open an issue, vote on v2 features, or try Airzo v1 right now.</p>
+          <div class="cta-row" style="justify-content: center; margin-bottom: 0;">
+            <a href="index.html" class="btn btn-primary btn-lg">Try Airzo v1 →</a>
+            <a href="https://github.com" target="_blank" rel="noopener" class="btn btn-secondary btn-lg">Suggest on GitHub</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-left">
+        <a href="index.html" class="logo">
+          <span class="logo-mark">A</span>
+          <span>Airzo</span>
+        </a>
+        <span class="footer-divider">/</span>
+        <span class="footer-note">Built for Students.</span>
+      </div>
+
+      <nav class="footer-menu" aria-label="Footer navigation">
+        <a href="index.html#how">How it works</a>
+        <a href="index.html#compare">Why switch</a>
+        <a href="rd.html">Roadmap</a>
+        <a href="https://github.com" target="_blank" rel="noopener">GitHub</a>
+        <a href="/login">Log in</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const revealElements = document.querySelectorAll('.reveal');
+
+      if ('IntersectionObserver' in window) {
+        const revealObserver = new IntersectionObserver(
+          (entries, observer) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('visible');
+                observer.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.12, rootMargin: '0px 0px -30px 0px' }
+        );
+
+        revealElements.forEach((el) => revealObserver.observe(el));
+      } else {
+        revealElements.forEach((el) => el.classList.add('visible'));
+      }
+    });
+  </script>
+</body>
+</html>

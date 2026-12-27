@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Airzo — Studying. Now Automatic.</title>
+  <link rel="stylesheet" href="welcome.css">
+  <link rel="preconnect" href="https://googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://googleapis.com" rel="stylesheet">
+</head>
+<body>
+
+  <header class="navbar">
+    <div class="container nav-content">
+      <a href="index.html" class="logo">
+        <span class="logo-mark">A</span>
+        <span>Airzo</span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#how">How it works</a>
+        <a href="#compare">Why switch</a>
+        <a href="rd.html">Roadmap</a>
+        <a href="https://github.com" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="auth.html" class="btn btn-ghost" id="loginBtn">Log in</a>
+        <a href="auth.html?mode=signup" class="btn btn-primary" id="getStartedBtn">Start free →</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy reveal">
+          <div class="pill">
+            <span class="pulse-dot"></span>
+            <span>OPEN SOURCE · ZERO PAYWALLS</span>
+          </div>
+
+          <h1>Studying,<br>now <span class="marker-highlight">automatic.</span></h1>
+
+          <p class="lead">
+            Drop in messy lecture notes, PDFs, or YouTube links. Airzo turns them into fast, tactile active-recall decks in seconds—without daily card limits or bloated menus.
+          </p>
+
+          <div class="cta-row">
+            <a href="auth.html?mode=signup" class="btn btn-primary btn-lg" id="heroStartBtn">Open Airzo Free</a>
+            <a href="https://github.com" target="_blank" rel="noopener" class="btn btn-secondary btn-lg">
+              Source Code
+            </a>
+          </div>
+
+          <div class="meta-strip">
+            <span>⌘K Quick import</span>
+            <span>·</span>
+            <span>No credit card</span>
+            <span>·</span>
+            <span>Self-hostable</span>
+          </div>
+        </div>
+
+        <!-- Tactile Interactive Deck -->
+        <div class="hero-stage reveal" style="--delay: 0.1s;">
+          <div class="deck-card" id="deckCard">
+            <div class="deck-top">
+              <span class="file-chip">📄 Bio_Lecture_04.pdf</span>
+              <span class="streak-chip" id="streakChip">🔥 12 streak</span>
+            </div>
+
+            <div class="question-area">
+              <div class="q-label">CLOZE RECALL · PRESS 1–3 OR CLICK</div>
+              <p class="q-text" id="questionText">
+                The <span class="cloze-blank" id="clozeSlot">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</span> pumps protons across the inner mitochondrial membrane to generate ATP.
+              </p>
+            </div>
+
+            <div class="options-stack" id="optionsStack">
+              <button class="choice-btn" data-key="1" data-correct="false">
+                <kbd>1</kbd>
+                <span>RNA Polymerase</span>
+              </button>
+              <button class="choice-btn" data-key="2" data-correct="true">
+                <kbd>2</kbd>
+                <span>ATP Synthase</span>
+              </button>
+              <button class="choice-btn" data-key="3" data-correct="false">
+                <kbd>3</kbd>
+                <span>Helicase</span>
+              </button>
+            </div>
+
+            <div class="deck-footer">
+              <span class="status-msg" id="statusMsg">Waiting for answer…</span>
+              <button class="next-btn" id="nextCardBtn" hidden>Next card ↵</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento Grid -->
+    <section id="how" class="bento-section">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow">BUILT FOR SPEED</span>
+          <h2>Less formatting. More remembering.</h2>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-wide reveal">
+            <div class="bento-tag">01 · INSTANT INGEST</div>
+            <h3>Paste anything. Get a deck in 3 seconds.</h3>
+            <p>Lecture slides, 80-page PDFs, raw markdown, or recorded lectures. Airzo pulls out definitions, formulas, and cause-and-effect chains automatically.</p>
+            <div class="format-pills">
+              <span>.PDF</span>
+              <span>.MD</span>
+              <span>.DOCX</span>
+              <span>YouTube URL</span>
+              <span>Raw Notes</span>
+            </div>
+          </article>
+
+          <article class="bento-card reveal" style="--delay: 0.08s;">
+            <div class="bento-tag">02 · KEYBOARD FIRST</div>
+            <h3>Built for flow state.</h3>
+            <p>Fly through 100 cards without touching your mouse. Number keys answer, spacebar flips, and spaced repetition schedules the rest.</p>
+          </article>
+
+          <article class="bento-card reveal" style="--delay: 0.12s;">
+            <div class="bento-tag">03 · LIGHTWEIGHT</div>
+            <h3>Zero bloat.</h3>
+            <p>Loads in milliseconds. No bloated social feeds, no distracting popups, and no sluggish animations getting in your way.</p>
+          </article>
+
+          <article class="bento-card bento-wide dark-card reveal" style="--delay: 0.16s;">
+            <div class="bento-tag">04 · OPEN SOURCE</div>
+            <h3>Your notes belong to you.</h3>
+            <p>Export your decks anytime as clean JSON or Markdown. Inspect every line of code on GitHub or run Airzo locally on your own machine.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Clean Comparison -->
+    <section id="compare" class="compare-section">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow">THE DIFFERENCE</span>
+          <h2>Everything good about Gizmo, minus the paywall.</h2>
+        </div>
+
+        <div class="compare-box reveal">
+          <div class="compare-row compare-header">
+            <div></div>
+            <div class="airzo-col">Airzo</div>
+            <div>Other study apps</div>
+          </div>
+
+          <div class="compare-row">
+            <div class="row-label">Daily AI card generations</div>
+            <div class="airzo-col">Unlimited</div>
+            <div class="muted-col">Capped on free plan</div>
+          </div>
+
+          <div class="compare-row">
+            <div class="row-label">PDF &amp; video imports</div>
+            <div class="airzo-col">Included free</div>
+            <div class="muted-col">Locked behind Pro</div>
+          </div>
+
+          <div class="compare-row">
+            <div class="row-label">Deck export &amp; ownership</div>
+            <div class="airzo-col">Full Markdown / JSON</div>
+            <div class="muted-col">Walled garden</div>
+          </div>
+
+          <div class="compare-row">
+            <div class="row-label">Codebase</div>
+            <div class="airzo-col">100% Open Source</div>
+            <div class="muted-col">Closed source</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom CTA -->
+    <section class="bottom-cta">
+      <div class="container reveal">
+        <div class="cta-slab">
+          <h2>Stop rereading your notes.</h2>
+          <p>Start studying in 10 seconds. Free forever.</p>
+          <a href="auth.html?mode=signup" class="btn btn-primary btn-lg" id="bottomStartBtn">Launch Airzo →</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-left">
+        <a href="index.html" class="logo">
+          <span class="logo-mark">A</span>
+          <span>Airzo</span>
+        </a>
+        <span class="footer-divider">/</span>
+        <span class="footer-note">Built for Students.</span>
+      </div>
+
+      <nav class="footer-menu" aria-label="Footer navigation">
+        <a href="#how">How it works</a>
+        <a href="#compare">Why switch</a>
+        <a href="rd.html">Roadmap</a>
+        <a href="https://github.com" target="_blank" rel="noopener">GitHub</a>
+        <a href="auth.html">Log in</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="welcome.js"></script>
+</body>
+</html>
