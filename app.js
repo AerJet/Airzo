@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   uid, nowIso, newCard, gradeCard, dueCards,
-  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp,
+  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp, breakMinutes, focusXp, formatClock,
 } from './engine.js';
 
 const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
@@ -239,6 +239,7 @@ function showView(name) {
   $('viewLibrary').hidden = name !== 'library';
   $('viewDeck').hidden = name !== 'deck';
   $('viewReview').hidden = name !== 'review';
+  $('viewFocus').hidden = name !== 'focus';
 }
 
 function showLibrary() {
@@ -409,10 +410,133 @@ function route() {
     renderDeck(parts[1]);
   } else if (parts[0] === 'review') {
     startReview(parts[1] || 'all');
+  } else if (parts[0] === 'focus') {
+    showView('focus');
+    renderFocus();
   } else {
     showLibrary();
   }
 }
+
+let focusSession = null;
+
+function renderFocus() {
+  if (focusSession) {
+    $('focusSetup').hidden = true;
+    $('focusTimer').hidden = false;
+    $('focusDone').hidden = true;
+    updateFocusClock();
+  } else {
+    $('focusSetup').hidden = false;
+    $('focusTimer').hidden = true;
+    $('focusDone').hidden = true;
+  }
+}
+
+function startFocusSession(minutes) {
+  const totalSeconds = Math.round(minutes * 60);
+  focusSession = {
+    phase: 'focus',
+    minutes,
+    totalSeconds,
+    remaining: totalSeconds,
+    endAt: Date.now() + totalSeconds * 1000,
+    paused: false,
+    timerId: null,
+  };
+  $('focusSetup').hidden = true;
+  $('focusDone').hidden = true;
+  $('focusTimer').hidden = false;
+  $('focusXpPreview').textContent = `⚡ +${focusXp(minutes)} XP on finish`;
+  $('focusPauseBtn').textContent = 'Pause';
+  updateFocusPhaseLabel();
+  focusSession.timerId = setInterval(tickFocus, 250);
+  updateFocusClock();
+}
+
+function updateFocusPhaseLabel() {
+  $('focusPhase').textContent = focusSession.phase === 'focus'
+    ? `Focus · ${focusSession.minutes} min`
+    : `Break · ${breakMinutes(focusSession.minutes)} min`;
+  $('focusHint').textContent = focusSession.phase === 'focus'
+    ? 'Stay with it — your break starts automatically.'
+    : 'Break time — stretch, breathe, then review.';
+}
+
+function updateFocusClock() {
+  if (focusSession) $('focusClock').textContent = formatClock(focusSession.remaining);
+}
+
+function tickFocus() {
+  if (!focusSession || focusSession.paused) return;
+  focusSession.remaining = Math.max(0, Math.round((focusSession.endAt - Date.now()) / 1000));
+  updateFocusClock();
+  if (focusSession.remaining <= 0) completeFocusPhase();
+}
+
+function completeFocusPhase() {
+  clearInterval(focusSession.timerId);
+  if (focusSession.phase === 'focus') {
+    const gained = focusXp(focusSession.minutes);
+    addXp(gained);
+    const breakMins = breakMinutes(focusSession.minutes);
+    toast(`Focus complete! +${gained} XP. Break: ${breakMins} min.`);
+    const breakSeconds = Math.round(breakMins * 60);
+    focusSession.phase = 'break';
+    focusSession.totalSeconds = breakSeconds;
+    focusSession.remaining = breakSeconds;
+    focusSession.endAt = Date.now() + breakSeconds * 1000;
+    focusSession.paused = false;
+    $('focusPauseBtn').textContent = 'Pause';
+    updateFocusPhaseLabel();
+    focusSession.timerId = setInterval(tickFocus, 250);
+    updateFocusClock();
+  } else {
+    focusSession = null;
+    showFocusDone();
+  }
+}
+
+function showFocusDone() {
+  $('focusTimer').hidden = true;
+  $('focusSetup').hidden = true;
+  $('focusDone').hidden = false;
+  const due = dueCards(state.cards).length;
+  $('focusDoneTitle').textContent = 'Break over!';
+  $('focusDoneText').textContent = due
+    ? `${due} card${due === 1 ? '' : 's'} due for spaced repetition — ready when you are.`
+    : 'No cards due right now. Nice work!';
+}
+
+$('focusForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const minutes = Number($('focusMinutes').value);
+  if (!minutes || minutes <= 0 || minutes > 180) {
+    return toast('Enter a focus time between 1 and 180 minutes.', 'error');
+  }
+  startFocusSession(minutes);
+});
+
+$('focusPauseBtn').addEventListener('click', () => {
+  if (!focusSession) return;
+  if (focusSession.paused) {
+    focusSession.paused = false;
+    focusSession.endAt = Date.now() + focusSession.remaining * 1000;
+    $('focusPauseBtn').textContent = 'Pause';
+  } else {
+    focusSession.remaining = Math.max(0, Math.round((focusSession.endAt - Date.now()) / 1000));
+    focusSession.paused = true;
+    $('focusPauseBtn').textContent = 'Resume';
+  }
+  updateFocusClock();
+});
+
+$('focusCancelBtn').addEventListener('click', () => {
+  if (focusSession) clearInterval(focusSession.timerId);
+  focusSession = null;
+  $('focusDone').hidden = true;
+  renderFocus();
+});
 
 $('logoutBtn').addEventListener('click', async () => {
   await supabase.auth.signOut();

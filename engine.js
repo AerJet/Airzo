@@ -102,6 +102,21 @@ export function toJSON(deck, cards) {
 const DEFINITION_VERBS = /^(.{2,80}?)\s+(is|are|means|refers to|defined as|describes)\s+(.{3,200})$/i;
 const DEFINITION_BLOCKLIST = new Set(['this', 'that', 'there', 'it', 'he', 'she', 'they', 'these', 'those', 'then', 'thus', 'the', 'a', 'an']);
 
+export function breakMinutes(focusMinutes) {
+  return Math.round((focusMinutes / 5) * 10) / 10;
+}
+
+export function focusXp(focusMinutes) {
+  return Math.max(1, Math.round(focusMinutes));
+}
+
+export function formatClock(totalSeconds) {
+  const s = Math.max(0, Math.ceil(totalSeconds));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
 export function xpForAnswer(hadWrong) {
   return hadWrong ? 5 : 10;
 }
