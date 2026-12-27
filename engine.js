@@ -134,6 +134,51 @@ export function levelFromXp(xp) {
   return { level: Math.floor(xp / 100) + 1, intoLevel: xp % 100, needed: 100 };
 }
 
+export function dateKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function activityLevel(count) {
+  if (!count) return 0;
+  if (count < 5) return 1;
+  if (count < 10) return 2;
+  if (count < 20) return 3;
+  return 4;
+}
+
+export function buildHeatmap(activity, today, weeks = 12) {
+  const start = new Date(today);
+  start.setDate(start.getDate() - (weeks * 7 - 1));
+  const todayKey = dateKey(today);
+  const cells = [];
+  for (let i = 0; i < weeks * 7; i++) {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    const key = dateKey(d);
+    const count = activity[key] || 0;
+    cells.push({ date: key, count, level: count ? activityLevel(count) : 0, future: key > todayKey });
+  }
+  return cells;
+}
+
+export function currentStreak(activity, today) {
+  const cursor = new Date(today);
+  if (!activity[dateKey(cursor)]) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  while (activity[dateKey(cursor)]) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+export function shuffle(items, random = Math.random) {
+  return shuffled(items, random);
+}
+
 function shuffled(items, random) {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i--) {
