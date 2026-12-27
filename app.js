@@ -518,6 +518,16 @@ function waitForSession() {
   });
 }
 
+function storageAvailable() {
+  try {
+    localStorage.setItem('__airzo_test', '1');
+    localStorage.removeItem('__airzo_test');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function initApp() {
   const queryParams = new URLSearchParams(location.search);
   const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
@@ -526,9 +536,14 @@ async function initApp() {
     location.href = `auth.html?${errorParams.toString()}`;
     return;
   }
-  const session = await waitForSession();
+  let session = null;
+  try {
+    session = await waitForSession();
+  } catch {
+    session = null;
+  }
   if (!session) {
-    location.href = 'auth.html?reason=auth';
+    location.href = `auth.html?reason=${storageAvailable() ? 'auth' : 'storage'}`;
     return;
   }
   state.session = session;
@@ -541,5 +556,5 @@ async function initApp() {
 initApp();
 
 supabase.auth.onAuthStateChange((event) => {
-  if (event === 'SIGNED_OUT') location.href = 'auth.html';
+  if (event === 'SIGNED_OUT') location.href = 'auth.html?reason=signed-out';
 });

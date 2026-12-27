@@ -240,9 +240,14 @@
     const queryParams = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const errorDescription = queryParams.get('error_description') || hashParams.get('error_description');
+    const reason = queryParams.get('reason');
     if (errorDescription) {
       showAlert(errorDescription, 'error');
-    } else if (queryParams.get('reason') === 'auth') {
+    } else if (reason === 'signed-out') {
+      showAlert('Your session ended — this can happen when signing in from another tab or when a refresh token expires. Please log in again.', 'error');
+    } else if (reason === 'storage') {
+      showAlert('Your browser is blocking local storage (private/incognito mode or an in-app browser). Please open this site in a regular browser tab and try again.', 'error');
+    } else if (reason === 'auth') {
       showAlert("We couldn't complete sign-in. Try logging in with your password, or sign up again for a new verification email.", 'error');
     }
 
