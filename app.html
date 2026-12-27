@@ -156,8 +156,9 @@
     .focus-card .btn { padding: 15px 28px; }
     .focus-clock { font-family: var(--font-mono); font-size: clamp(5rem, 12vw, 7rem); font-weight: 700; margin: 36px 0; letter-spacing: -0.02em; }
     .focus-stats { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
-    .heatmap { display: grid; grid-template-rows: repeat(7, 14px); grid-auto-flow: column; gap: 3px; margin-top: 14px; }
-    .heat-cell { width: 14px; height: 14px; border-radius: 3px; background: var(--bg); border: 1px solid var(--border); }
+    .progress-wrap { max-width: 960px; margin: 0 auto; }
+    .heatmap { display: grid; grid-template-rows: repeat(7, 20px); grid-auto-flow: column; gap: 4px; margin-top: 14px; overflow-x: auto; }
+    .heat-cell { width: 20px; height: 20px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); }
     .streak-cta { font-weight: 600; color: var(--accent); }
     .heat-cell.l1 { background: #ecfccb; }
     .heat-cell.l2 { background: #d9f99d; }
@@ -197,6 +198,7 @@
         <a href="#/">Library</a>
         <a href="#/review/all">Review</a>
         <a href="#/focus">Focus</a>
+        <a href="#/progress">Progress</a>
       </nav>
 
       <div class="nav-actions">
@@ -220,18 +222,6 @@
           <button type="button" class="btn btn-secondary" id="newDeckBtn">New deck</button>
           <button type="button" class="btn btn-secondary" id="weakBtn">Weak cards (<span id="weakCount">0</span>)</button>
           <a href="#/review/all" class="btn btn-primary">Review due →</a>
-        </div>
-      </div>
-
-      <div class="bento-card" id="activityCard">
-        <div class="bento-tag">STUDY ACTIVITY</div>
-        <h3>Your consistency</h3>
-        <p class="muted" id="streakLabel"></p>
-        <p class="streak-cta" id="streakCta"></p>
-        <div class="heatmap" id="heatmap"></div>
-        <div class="app-row" style="justify-content:space-between;margin:16px 0 0;">
-          <span class="muted">Last 12 weeks · darker = more activity</span>
-          <a href="#/review/all" class="btn btn-primary">Study now →</a>
         </div>
       </div>
 
@@ -429,6 +419,26 @@
         <div class="cta-row" style="justify-content:center;">
           <a href="#/review/all" class="btn btn-primary">Review due cards →</a>
           <a href="#/" class="btn btn-secondary">Back to library</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="viewProgress" hidden>
+      <div class="app-row">
+        <div>
+          <span class="eyebrow">PROGRESS</span>
+          <h1>Your progress</h1>
+        </div>
+        <a href="#/review/all" class="btn btn-primary">Study now →</a>
+      </div>
+      <div class="progress-wrap">
+        <div class="bento-card" id="activityCard">
+          <div class="bento-tag">STUDY ACTIVITY</div>
+          <h3>Your consistency</h3>
+          <p class="muted" id="streakLabel"></p>
+          <p class="streak-cta" id="streakCta"></p>
+          <div class="heatmap" id="heatmap"></div>
+          <p class="muted" style="margin-top:10px;">Last 6 months · darker = more activity</p>
         </div>
       </div>
     </section>

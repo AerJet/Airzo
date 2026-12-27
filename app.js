@@ -229,7 +229,7 @@ function renderDeck(id) {
 }
 
 function showView(name) {
-  const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus' };
+  const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus', progress: 'viewProgress' };
   for (const [key, id] of Object.entries(views)) {
     const el = $(id);
     el.hidden = key !== name;
@@ -247,7 +247,6 @@ function showLibrary() {
   renderDeckGrid();
   renderDeckSelect();
   $('weakCount').textContent = state.cards.filter((c) => c.lapses > 0).length;
-  renderHeatmap();
 }
 
 function exportDeck(deckId, format) {
@@ -425,6 +424,9 @@ function route() {
   } else if (parts[0] === 'focus') {
     showView('focus');
     renderFocus();
+  } else if (parts[0] === 'progress') {
+    showView('progress');
+    renderHeatmap();
   } else {
     showLibrary();
   }
@@ -636,7 +638,7 @@ function logActivity() {
 
 function renderHeatmap() {
   const today = new Date();
-  const cells = buildHeatmap(state.activity, today, 12);
+  const cells = buildHeatmap(state.activity, today, 26);
   const streak = currentStreak(state.activity, today);
   const best = bestStreak(state.activity);
   const activeDays = Object.keys(state.activity).filter((k) => state.activity[k] > 0).length;
