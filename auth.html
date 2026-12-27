@@ -266,7 +266,7 @@
             email,
             password,
             options: {
-              emailRedirectTo: `${window.location.origin}/app.html`
+              emailRedirectTo: new URL('app.html', window.location.href).href
             }
           });
           if (error) throw error;
@@ -281,7 +281,7 @@
         showAlert(err.message || 'Authentication failed. Please try again.', 'error');
       } finally {
         submitBtn.disabled = false;
-        setMode(mode);
+        submitBtn.textContent = mode === 'login' ? 'Log in to Airzo →' : 'Create free account →';
       }
     });
 

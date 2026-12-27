@@ -1,0 +1,514 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import {
+  uid, nowIso, newCard, gradeCard, dueCards,
+  toCSV, toMarkdown, toJSON, parseGeneratedCards,
+} from './engine.js';
+
+const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_pXlctYCCkPobf7pAJZH8MQ_aGP0Uw21';
+const FUNCTION_URL = `${SUPABASE_URL}/functions/v1/airzo-ai`;
+const LS_DECKS = 'airzo.decks';
+const LS_CARDS = 'airzo.cards';
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+const state = { decks: [], cards: [], session: null };
+let generated = [];
+let generatedDeckId = null;
+let review = null;
+let syncTimer = null;
+let alertTimer = null;
+
+function toast(message, type = 'success') {
+  const el = $('appAlert');
+  el.textContent = message;
+  el.className = `app-alert ${type}`;
+  clearTimeout(alertTimer);
+  alertTimer = setTimeout(() => { el.className = 'app-alert'; }, 6000);
+}
+
+function setSyncStatus(text) {
+  $('syncStatus').textContent = text;
+}
+
+function loadLocal() {
+  try {
+    state.decks = JSON.parse(localStorage.getItem(LS_DECKS) || '[]');
+    state.cards = JSON.parse(localStorage.getItem(LS_CARDS) || '[]');
+  } catch {
+    state.decks = [];
+    state.cards = [];
+  }
+}
+
+function saveLocal() {
+  localStorage.setItem(LS_DECKS, JSON.stringify(state.decks));
+  localStorage.setItem(LS_CARDS, JSON.stringify(state.cards));
+}
+
+function scheduleSync() {
+  if (!state.session) return;
+  setSyncStatus('Syncing…');
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, 800);
+}
+
+async function syncNow() {
+  if (!state.session) return;
+  const userId = state.session.user.id;
+  const { error } = await supabase.from('decks').upsert(
+    state.decks.map((d) => ({ ...d, user_id: userId }))
+  ).then(async (res) => {
+    if (res.error) return res;
+    return supabase.from('cards').upsert(
+      state.cards.map((c) => ({ ...c, user_id: userId }))
+    );
+  });
+  setSyncStatus(error ? 'Sync failed' : 'Synced ✓');
+}
+
+async function pullMerge() {
+  const [decksRes, cardsRes] = await Promise.all([
+    supabase.from('decks').select('*'),
+    supabase.from('cards').select('*'),
+  ]);
+  if (decksRes.error || cardsRes.error) {
+    setSyncStatus('Sync failed');
+    return;
+  }
+  const merge = (local, remote) => {
+    const map = new Map(local.map((item) => [item.id, item]));
+    for (const row of remote) {
+      const existing = map.get(row.id);
+      if (!existing || String(row.updated_at) > String(existing.updated_at)) map.set(row.id, row);
+    }
+    return [...map.values()];
+  };
+  state.decks = merge(state.decks, decksRes.data || []);
+  state.cards = merge(state.cards, cardsRes.data || []);
+  saveLocal();
+  await syncNow();
+}
+
+async function callFunction(payload) {
+  const res = await fetch(FUNCTION_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${state.session.access_token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+function deckCards(deckId) {
+  return state.cards.filter((c) => c.deck_id === deckId);
+}
+
+function createDeck(name) {
+  const deck = { id: uid(), name: name.trim(), created_at: nowIso(), updated_at: nowIso() };
+  state.decks.push(deck);
+  saveLocal();
+  scheduleSync();
+  return deck;
+}
+
+function addCards(deckId, cards) {
+  const now = Date.now();
+  for (const c of cards) {
+    state.cards.push(newCard({ ...c, deck_id: deckId }, now));
+  }
+  saveLocal();
+  scheduleSync();
+}
+
+function deleteCard(id) {
+  state.cards = state.cards.filter((c) => c.id !== id);
+  saveLocal();
+  if (state.session) supabase.from('cards').delete().eq('id', id).then(() => scheduleSync());
+  render();
+}
+
+function deleteDeck(id) {
+  const cardIds = deckCards(id).map((c) => c.id);
+  state.decks = state.decks.filter((d) => d.id !== id);
+  state.cards = state.cards.filter((c) => c.deck_id !== id);
+  saveLocal();
+  if (state.session) {
+    supabase.from('cards').delete().in('id', cardIds.length ? cardIds : ['00000000-0000-0000-0000-000000000000']).then(scheduleSync);
+    supabase.from('decks').delete().eq('id', id).then(scheduleSync);
+  }
+  location.hash = '#/';
+  render();
+}
+
+function renderDeckGrid() {
+  const grid = $('deckGrid');
+  $('emptyDecks').hidden = state.decks.length > 0;
+  grid.innerHTML = state.decks.map((d) => {
+    const cards = deckCards(d.id);
+    const due = dueCards(cards).length;
+    return `
+      <article class="bento-card deck-card">
+        <div class="bento-tag">DECK</div>
+        <h3>${esc(d.name)}</h3>
+        <span class="deck-meta">${cards.length} cards · ${due} due</span>
+        <div class="deck-actions">
+          <a class="btn btn-primary" href="#/review/${d.id}">Review</a>
+          <a class="btn btn-secondary" href="#/deck/${d.id}">Open</a>
+          <button type="button" class="btn btn-ghost" data-action="export" data-format="json" data-deck="${d.id}">JSON</button>
+          <button type="button" class="btn btn-ghost" data-action="delete" data-deck="${d.id}">Delete</button>
+        </div>
+      </article>`;
+  }).join('');
+}
+
+function renderDeckSelect() {
+  const select = $('ingestDeck');
+  select.innerHTML = state.decks.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  $('generateBtn').disabled = state.decks.length === 0;
+  if (state.decks.length === 0) {
+    select.innerHTML = '<option value="">Create a deck first</option>';
+  }
+}
+
+function renderGenerated() {
+  $('generatedArea').hidden = generated.length === 0;
+  $('generatedList').innerHTML = generated.map((c, i) => `
+    <div class="generated-item">
+      <div>
+        <span class="type-badge ${c.type}">${c.type}</span>
+        <div class="card-q" style="margin-top:6px;">${esc(c.question)}</div>
+        <div class="card-a">${esc(c.answer)}</div>
+      </div>
+      <button type="button" class="icon-btn" data-remove="${i}">Remove</button>
+    </div>`).join('');
+  $('addGeneratedBtn').textContent = `Add ${generated.length} card${generated.length === 1 ? '' : 's'} to deck`;
+}
+
+function renderDeck(id) {
+  const deck = state.decks.find((d) => d.id === id);
+  if (!deck) {
+    location.hash = '#/';
+    return;
+  }
+  const cards = deckCards(id);
+  $('deckTitle').textContent = deck.name;
+  $('deckReviewLink').href = `#/review/${id}`;
+  $('emptyCards').hidden = cards.length > 0;
+  $('cardList').innerHTML = cards.map((c) => `
+    <div class="card-row">
+      <div>
+        <span class="type-badge ${c.type}">${c.type}</span>
+        <div class="card-q" style="margin-top:6px;">${esc(c.question)}</div>
+        <div class="card-a">${esc(c.answer)}</div>
+        <div class="card-meta">due ${new Date(c.due).toLocaleDateString()} · ease ${c.ease} · interval ${c.interval}d · reps ${c.reps}</div>
+      </div>
+      <button type="button" class="icon-btn" data-delete-card="${c.id}">Delete</button>
+    </div>`).join('');
+}
+
+function showView(name) {
+  $('viewLibrary').hidden = name !== 'library';
+  $('viewDeck').hidden = name !== 'deck';
+  $('viewReview').hidden = name !== 'review';
+}
+
+function showLibrary() {
+  review = null;
+  showView('library');
+  renderDeckGrid();
+  renderDeckSelect();
+}
+
+function exportDeck(deckId, format) {
+  const deck = state.decks.find((d) => d.id === deckId);
+  if (!deck) return;
+  const cards = deckCards(deckId);
+  if (!cards.length) {
+    toast('Deck is empty — nothing to export.', 'error');
+    return;
+  }
+  const formats = {
+    json: { content: toJSON(deck, cards), ext: 'json', mime: 'application/json' },
+    md: { content: toMarkdown(deck, cards), ext: 'md', mime: 'text/markdown' },
+    csv: { content: toCSV(cards), ext: 'csv', mime: 'text/csv' },
+  };
+  const f = formats[format];
+  const blob = new Blob([f.content], { type: f.mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${deck.name.replace(/[^\w\- ]+/g, '')}.${f.ext}`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function startReview(deckId) {
+  const pool = deckId && deckId !== 'all' ? deckCards(deckId) : state.cards;
+  const queue = dueCards(pool).map((c) => c.id);
+  if (!queue.length) {
+    toast('No cards due right now — nice work!', 'success');
+    location.hash = '#/';
+    return;
+  }
+  review = { queue, idx: 0, flipped: false, stats: { again: 0, good: 0, easy: 0 } };
+  showView('review');
+  $('reviewSession').hidden = false;
+  $('reviewDone').hidden = true;
+  renderReviewCard();
+}
+
+function currentReviewCard() {
+  return state.cards.find((c) => c.id === review.queue[review.idx]);
+}
+
+function renderReviewCard() {
+  const card = currentReviewCard();
+  if (!card) return;
+  review.flipped = false;
+  $('reviewProgress').textContent = `${review.idx + 1} / ${review.queue.length}`;
+  $('flashType').textContent = card.type;
+  $('flashType').className = `type-badge ${card.type}`;
+  $('flashFront').textContent = card.question;
+  $('flashBack').textContent = card.answer;
+  $('flashBack').hidden = true;
+  $('flashHint').textContent = 'Click or press Space to flip';
+}
+
+function flipCard() {
+  if (!review || review.flipped) return;
+  review.flipped = true;
+  $('flashBack').hidden = false;
+  $('flashHint').textContent = 'How well did you know it?';
+}
+
+function gradeCurrent(grade) {
+  if (!review || !review.flipped) return;
+  const card = currentReviewCard();
+  const updated = gradeCard(card, grade);
+  state.cards = state.cards.map((c) => (c.id === card.id ? updated : c));
+  saveLocal();
+  scheduleSync();
+  review.stats[grade] += 1;
+  review.idx += 1;
+  if (review.idx >= review.queue.length) {
+    $('reviewSession').hidden = true;
+    $('reviewDone').hidden = false;
+    $('reviewProgress').textContent = '';
+    const s = review.stats;
+    $('reviewSummary').textContent = `${s.good} good · ${s.easy} easy · ${s.again} again. Come back later for the ones you missed.`;
+    review = null;
+  } else {
+    renderReviewCard();
+  }
+}
+
+async function extractPdfText(file) {
+  const pdfjs = await import('https://esm.sh/pdfjs-dist@4/build/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = 'https://esm.sh/pdfjs-dist@4/build/pdf.worker.min.mjs';
+  const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pages = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    pages.push(content.items.map((item) => item.str).join(' '));
+  }
+  return pages.join('\n\n');
+}
+
+function route() {
+  const parts = (location.hash || '#/').replace(/^#\//, '').split('/');
+  if (parts[0] === 'deck' && parts[1]) {
+    showView('deck');
+    renderDeck(parts[1]);
+  } else if (parts[0] === 'review') {
+    startReview(parts[1] || 'all');
+  } else {
+    showLibrary();
+  }
+}
+
+$('logoutBtn').addEventListener('click', async () => {
+  await supabase.auth.signOut();
+  location.href = 'auth.html';
+});
+
+$('newDeckBtn').addEventListener('click', () => {
+  $('newDeckForm').hidden = false;
+  $('newDeckName').focus();
+});
+
+$('cancelDeckBtn').addEventListener('click', () => { $('newDeckForm').hidden = true; });
+
+$('newDeckForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('newDeckName').value.trim();
+  if (!name) return;
+  createDeck(name);
+  $('newDeckName').value = '';
+  $('newDeckForm').hidden = true;
+  render();
+  toast(`Deck "${name}" created.`);
+});
+
+$('deckGrid').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  if (btn.dataset.action === 'export') exportDeck(btn.dataset.deck, btn.dataset.format);
+  if (btn.dataset.action === 'delete') {
+    const deck = state.decks.find((d) => d.id === btn.dataset.deck);
+    if (deck && confirm(`Delete deck "${deck.name}" and all its cards?`)) deleteDeck(deck.id);
+  }
+});
+
+$('generateBtn').addEventListener('click', async () => {
+  const text = $('ingestText').value.trim();
+  const deckId = $('ingestDeck').value;
+  if (!text) return toast('Paste some notes or fetch a transcript first.', 'error');
+  if (!deckId) return toast('Create a deck first.', 'error');
+  generatedDeckId = deckId;
+  $('generateBtn').disabled = true;
+  $('generateBtn').textContent = 'Generating…';
+  try {
+    const data = await callFunction({ action: 'generate', text, count: 8 });
+    generated = parseGeneratedCards(data);
+    if (!generated.length) throw new Error('No cards generated — try more text.');
+    renderGenerated();
+    toast(`Generated ${generated.length} cards — review them below.`);
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    $('generateBtn').disabled = false;
+    $('generateBtn').textContent = 'Generate flashcards with Mistral →';
+  }
+});
+
+$('generatedList').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-remove]');
+  if (!btn) return;
+  generated.splice(Number(btn.dataset.remove), 1);
+  renderGenerated();
+});
+
+$('addGeneratedBtn').addEventListener('click', () => {
+  if (!generated.length) return;
+  const deckId = generatedDeckId || $('ingestDeck').value;
+  addCards(deckId, generated);
+  const deck = state.decks.find((d) => d.id === deckId);
+  generated = [];
+  renderGenerated();
+  toast(`Added cards to "${deck ? deck.name : 'deck'}".`);
+  render();
+});
+
+$('pdfBtn').addEventListener('click', () => $('pdfInput').click());
+
+$('pdfInput').addEventListener('change', async () => {
+  const file = $('pdfInput').files[0];
+  if (!file) return;
+  $('pdfBtn').disabled = true;
+  $('pdfBtn').textContent = 'Extracting…';
+  try {
+    const text = await extractPdfText(file);
+    if (!text.trim()) throw new Error('No text found in this PDF (scanned pages need OCR).');
+    $('ingestText').value = ($('ingestText').value + '\n\n' + text).trim();
+    toast(`Extracted text from ${file.name} — edit and generate.`);
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    $('pdfBtn').disabled = false;
+    $('pdfBtn').textContent = 'Upload PDF';
+    $('pdfInput').value = '';
+  }
+});
+
+$('ytBtn').addEventListener('click', async () => {
+  const url = $('ytUrl').value.trim();
+  if (!url) return toast('Paste a YouTube URL first.', 'error');
+  $('ytBtn').disabled = true;
+  $('ytBtn').textContent = 'Fetching…';
+  try {
+    const data = await callFunction({ action: 'transcript', url });
+    if (!data.text) throw new Error('Empty transcript.');
+    $('ingestText').value = ($('ingestText').value + '\n\n' + data.text).trim();
+    toast('Transcript fetched — edit and generate.');
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    $('ytBtn').disabled = false;
+    $('ytBtn').textContent = 'Fetch transcript';
+  }
+});
+
+$('addCardForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const parts = location.hash.replace(/^#\//, '').split('/');
+  const deckId = parts[1];
+  const card = {
+    type: $('newCardType').value,
+    question: $('newCardQ').value.trim(),
+    answer: $('newCardA').value.trim(),
+  };
+  if (!deckId || !card.question || !card.answer) return;
+  addCards(deckId, [card]);
+  $('newCardQ').value = '';
+  $('newCardA').value = '';
+  renderDeck(deckId);
+});
+
+$('cardList').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-delete-card]');
+  if (btn) deleteCard(btn.dataset.deleteCard);
+});
+
+$('viewDeck').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-export]');
+  if (!btn) return;
+  const deckId = location.hash.replace(/^#\//, '').split('/')[1];
+  exportDeck(deckId, btn.dataset.export);
+});
+
+$('deleteDeckBtn').addEventListener('click', () => {
+  const deckId = location.hash.replace(/^#\//, '').split('/')[1];
+  const deck = state.decks.find((d) => d.id === deckId);
+  if (deck && confirm(`Delete deck "${deck.name}" and all its cards?`)) deleteDeck(deckId);
+});
+
+$('flashcard').addEventListener('click', flipCard);
+$('gradeAgain').addEventListener('click', () => gradeCurrent('again'));
+$('gradeGood').addEventListener('click', () => gradeCurrent('good'));
+$('gradeEasy').addEventListener('click', () => gradeCurrent('easy'));
+
+document.addEventListener('keydown', (e) => {
+  if ($('viewReview').hidden || !review) return;
+  if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    flipCard();
+  } else if (e.key === '1') gradeCurrent('again');
+  else if (e.key === '2') gradeCurrent('good');
+  else if (e.key === '3') gradeCurrent('easy');
+});
+
+window.addEventListener('hashchange', route);
+
+supabase.auth.getSession().then(async ({ data: { session } }) => {
+  if (!session) {
+    location.href = 'auth.html';
+    return;
+  }
+  state.session = session;
+  loadLocal();
+  route();
+  await pullMerge();
+  route();
+});
+
+supabase.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT') location.href = 'auth.html';
+});
