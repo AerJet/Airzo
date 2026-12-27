@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   uid, nowIso, newCard, gradeCard, dueCards,
-  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp, breakMinutes, focusXp, formatClock,
+  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp, breakMinutes, focusXp, formatClock, formatMinutes,
 } from './engine.js';
 
 const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
@@ -16,7 +16,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-const state = { decks: [], cards: [], session: null, xp: 0 };
+const state = { decks: [], cards: [], session: null, xp: 0, focusStats: { minutes: 0, sessions: 0 } };
 let generated = [];
 let generatedDeckId = null;
 let review = null;
@@ -419,6 +419,67 @@ function route() {
 }
 
 let focusSession = null;
+let audioCtx = null;
+let focusStatsSyncTimer = null;
+
+function ensureAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch {}
+}
+
+function playChime() {
+  try {
+    ensureAudio();
+    const now = audioCtx.currentTime;
+    [660, 880].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = freq;
+      const t = now + i * 0.18;
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.exponentialRampToValueAtTime(0.2, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      osc.start(t);
+      osc.stop(t + 0.4);
+    });
+  } catch {}
+}
+
+function ensureNotificationPermission() {
+  if (!('Notification' in window) || Notification.permission !== 'default') return;
+  try {
+    const result = Notification.requestPermission();
+    if (result && result.catch) result.catch(() => {});
+  } catch {}
+}
+
+function notify(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    new Notification(title, { body });
+  } catch {}
+}
+
+function renderFocusStats() {
+  const stats = state.focusStats;
+  $('focusStats').innerHTML = `
+    <span class="file-chip">🕒 ${formatMinutes(stats.minutes)} focused</span>
+    <span class="file-chip">✅ ${stats.sessions} session${stats.sessions === 1 ? '' : 's'}</span>`;
+}
+
+function saveFocusStats() {
+  localStorage.setItem('airzo.focusStats', JSON.stringify(state.focusStats));
+  renderFocusStats();
+  if (!state.session) return;
+  clearTimeout(focusStatsSyncTimer);
+  focusStatsSyncTimer = setTimeout(() => {
+    supabase.auth.updateUser({ data: { focus: state.focusStats } }).then(() => {});
+  }, 1500);
+}
 
 function renderFocus() {
   if (focusSession) {
@@ -434,6 +495,8 @@ function renderFocus() {
 }
 
 function startFocusSession(minutes) {
+  ensureAudio();
+  ensureNotificationPermission();
   const totalSeconds = Math.round(minutes * 60);
   focusSession = {
     phase: 'focus',
@@ -479,7 +542,12 @@ function completeFocusPhase() {
   if (focusSession.phase === 'focus') {
     const gained = focusXp(focusSession.minutes);
     addXp(gained);
+    state.focusStats.sessions += 1;
+    state.focusStats.minutes += focusSession.minutes;
+    saveFocusStats();
+    playChime();
     const breakMins = breakMinutes(focusSession.minutes);
+    notify('Focus complete!', `+${gained} XP · break: ${breakMins} min`);
     toast(`Focus complete! +${gained} XP. Break: ${breakMins} min.`);
     const breakSeconds = Math.round(breakMins * 60);
     focusSession.phase = 'break';
@@ -492,6 +560,8 @@ function completeFocusPhase() {
     focusSession.timerId = setInterval(tickFocus, 250);
     updateFocusClock();
   } else {
+    playChime();
+    notify('Break over!', 'Time to review your due cards.');
     focusSession = null;
     showFocusDone();
   }
@@ -766,6 +836,17 @@ async function initApp() {
   state.xp = Math.max(metaXp, localXp);
   localStorage.setItem('airzo.xp', String(state.xp));
   renderXp();
+  const metaFocus = session.user.user_metadata?.focus || {};
+  let localStats = {};
+  try {
+    localStats = JSON.parse(localStorage.getItem('airzo.focusStats') || '{}');
+  } catch {}
+  state.focusStats = {
+    minutes: Math.max(Number(localStats.minutes || 0), Number(metaFocus.minutes || 0)),
+    sessions: Math.max(Number(localStats.sessions || 0), Number(metaFocus.sessions || 0)),
+  };
+  localStorage.setItem('airzo.focusStats', JSON.stringify(state.focusStats));
+  renderFocusStats();
   loadLocal();
   route();
   await pullMerge();
