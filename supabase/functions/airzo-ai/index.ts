@@ -2,7 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
-const MISTRAL_API_KEY = Deno.env.get('MISTRAL_API_KEY')!;
+const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY')!;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -46,14 +46,14 @@ async function generate(text: string, count: number) {
   if (!text || text.trim().length < 20) {
     return json({ error: 'Not enough text to generate cards from.' }, 400);
   }
-  const res = await fetch('https://api.mistral.ai/v1/chat/completions', {
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${MISTRAL_API_KEY}`,
+      Authorization: `Bearer ${GROQ_API_KEY}`,
     },
     body: JSON.stringify({
-      model: 'mistral-small-latest',
+      model: 'llama-3.1-8b-instant',
       temperature: 0.3,
       response_format: { type: 'json_object' },
       messages: [
@@ -66,7 +66,7 @@ async function generate(text: string, count: number) {
     }),
   });
   const data = await res.json();
-  if (!res.ok) return json({ error: data.message || 'Mistral request failed.' }, 502);
+  if (!res.ok) return json({ error: data.error?.message || data.message || 'AI request failed.' }, 502);
   try {
     const parsed = JSON.parse(data.choices[0].message.content);
     return json({ cards: parsed.cards });

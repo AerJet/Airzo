@@ -99,6 +99,65 @@ export function toJSON(deck, cards) {
   );
 }
 
+const DEFINITION_VERBS = /^(.{2,80}?)\s+(is|are|means|refers to|defined as|describes)\s+(.{3,200})$/i;
+const DEFINITION_BLOCKLIST = new Set(['this', 'that', 'there', 'it', 'he', 'she', 'they', 'these', 'those', 'then', 'thus', 'the', 'a', 'an']);
+
+export function generateLocalCards(text, count = 8) {
+  const sentences = text
+    .split(/\n+/)
+    .flatMap((line) => line.split(/(?<=[.!?])\s+/))
+    .map((s) => s.trim())
+    .filter((s) => s.length > 2);
+  const cards = [];
+  const seen = new Set();
+  const push = (card) => {
+    const key = card.question.toLowerCase();
+    if (!card.question || !card.answer || seen.has(key)) return;
+    seen.add(key);
+    cards.push(card);
+  };
+
+  for (const sentence of sentences) {
+    if (cards.length >= count) break;
+    const def = sentence.match(DEFINITION_VERBS);
+    if (def) {
+      const term = def[1].trim().replace(/^(the|a|an)\s+/i, '').replace(/\.+$/, '');
+      const answer = def[3].trim().replace(/\.+$/, '');
+      const firstWord = term.split(' ')[0].toLowerCase();
+      if (!DEFINITION_BLOCKLIST.has(firstWord) && term.split(' ').length <= 8 && answer) {
+        const questionWord = def[2].toLowerCase() === 'are' ? 'What are' : 'What is';
+        push({ type: 'qa', question: `${questionWord} ${term}?`, answer });
+        continue;
+      }
+    }
+    if (sentence.includes('=') && sentence.length < 120) {
+      const [left, ...rest] = sentence.split('=');
+      const right = rest.join('=').trim();
+      if (left.trim() && right) {
+        push({ type: 'cloze', question: `${left.trim()} = [...]`, answer: right });
+        continue;
+      }
+    }
+    const words = sentence.split(' ');
+    if (words.length < 6) continue;
+    let longestIndex = -1;
+    let longest = 0;
+    words.forEach((word, i) => {
+      const clean = word.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
+      if (clean.length >= 4 && clean.length > longest) {
+        longest = clean.length;
+        longestIndex = i;
+      }
+    });
+    if (longestIndex === -1) continue;
+    const answer = words[longestIndex].replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
+    const questionWords = [...words];
+    questionWords[longestIndex] = '[...]';
+    push({ type: 'cloze', question: questionWords.join(' '), answer });
+  }
+  return cards.slice(0, count);
+}
+
 export function parseGeneratedCards(raw) {
   let data = raw;
   if (typeof raw === 'string') {

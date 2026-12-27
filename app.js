@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   uid, nowIso, newCard, gradeCard, dueCards,
-  toCSV, toMarkdown, toJSON, parseGeneratedCards,
+  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards,
 } from './engine.js';
 
 const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
@@ -378,16 +378,26 @@ $('generateBtn').addEventListener('click', async () => {
   $('generateBtn').disabled = true;
   $('generateBtn').textContent = 'Generating…';
   try {
-    const data = await callFunction({ action: 'generate', text, count: 8 });
-    generated = parseGeneratedCards(data);
+    let cards;
+    let usedFallback = false;
+    try {
+      const data = await callFunction({ action: 'generate', text, count: 8 });
+      cards = parseGeneratedCards(data);
+    } catch (err) {
+      cards = generateLocalCards(text, 8);
+      if (!cards.length) throw err;
+      usedFallback = true;
+      toast(`AI unavailable (${err.message}) — generated ${cards.length} cards locally instead.`, 'error');
+    }
+    generated = cards;
     if (!generated.length) throw new Error('No cards generated — try more text.');
     renderGenerated();
-    toast(`Generated ${generated.length} cards — review them below.`);
+    if (!usedFallback) toast(`Generated ${generated.length} cards — review them below.`);
   } catch (err) {
     toast(err.message, 'error');
   } finally {
     $('generateBtn').disabled = false;
-    $('generateBtn').textContent = 'Generate flashcards with Mistral →';
+    $('generateBtn').textContent = 'Generate flashcards with AI →';
   }
 });
 
