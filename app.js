@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   uid, nowIso, newCard, gradeCard, dueCards,
-  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards,
+  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions,
 } from './engine.js';
 
 const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
@@ -251,15 +251,37 @@ function exportDeck(deckId, format) {
   URL.revokeObjectURL(a.href);
 }
 
+function reviewDistractorPool() {
+  const pool = review.deckId ? deckCards(review.deckId) : state.cards;
+  return pool.length >= 3 ? pool : state.cards;
+}
+
 function startReview(deckId) {
-  const pool = deckId && deckId !== 'all' ? deckCards(deckId) : state.cards;
-  const queue = dueCards(pool).map((c) => c.id);
+  const deck = deckId && deckId !== 'all' ? state.decks.find((d) => d.id === deckId) : null;
+  const pool = deck ? deckCards(deck.id) : state.cards;
+  const distractorPool = pool.length >= 3 ? pool : state.cards;
+  const queue = dueCards(pool)
+    .filter((c) => buildOptions(c, distractorPool) !== null)
+    .map((c) => c.id);
   if (!queue.length) {
-    toast('No cards due right now — nice work!', 'success');
+    const message = pool.length < 3
+      ? 'Add at least 3 cards with different answers to start reviewing.'
+      : 'No cards due right now — nice work!';
+    toast(message, 'success');
     location.hash = '#/';
     return;
   }
-  review = { queue, idx: 0, flipped: false, stats: { again: 0, good: 0, easy: 0 } };
+  review = {
+    queue,
+    idx: 0,
+    deckId: deck ? deck.id : null,
+    deckName: deck ? deck.name : 'All decks',
+    streak: 0,
+    bestStreak: 0,
+    stats: { good: 0, again: 0 },
+    answered: false,
+    hadWrong: false,
+  };
   showView('review');
   $('reviewSession').hidden = false;
   $('reviewDone').hidden = true;
@@ -273,38 +295,73 @@ function currentReviewCard() {
 function renderReviewCard() {
   const card = currentReviewCard();
   if (!card) return;
-  review.flipped = false;
+  review.options = buildOptions(card, reviewDistractorPool()) || [];
+  review.answered = false;
+  review.hadWrong = false;
   $('reviewProgress').textContent = `${review.idx + 1} / ${review.queue.length}`;
-  $('flashType').textContent = card.type;
-  $('flashType').className = `type-badge ${card.type}`;
-  $('flashFront').textContent = card.question;
-  $('flashBack').textContent = card.answer;
-  $('flashBack').hidden = true;
-  $('flashHint').textContent = 'Click or press Space to flip';
+  $('reviewDeckChip').textContent = `📚 ${review.deckName}`;
+  $('reviewStreakChip').textContent = `🔥 ${review.streak} streak`;
+  $('reviewQLabel').textContent = `${card.type === 'cloze' ? 'CLOZE RECALL' : 'Q&A RECALL'} · PRESS 1–3 OR CLICK`;
+  if (card.question.includes('[...]')) {
+    const [before, after] = card.question.split('[...]');
+    $('reviewQuestion').innerHTML = `${esc(before)}<span class="cloze-blank" id="clozeSlot">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</span>${esc(after)}`;
+  } else {
+    $('reviewQuestion').textContent = card.question;
+  }
+  $('reviewOptions').innerHTML = review.options.map((option, i) => `
+    <button type="button" class="choice-btn" data-key="${i + 1}" data-correct="${option === card.answer}">
+      <kbd>${i + 1}</kbd>
+      <span>${esc(option)}</span>
+    </button>`).join('');
+  $('reviewStatus').textContent = 'Press 1, 2, or 3 to answer';
+  $('reviewNextBtn').hidden = true;
 }
 
-function flipCard() {
-  if (!review || review.flipped) return;
-  review.flipped = true;
-  $('flashBack').hidden = false;
-  $('flashHint').textContent = 'How well did you know it?';
-}
-
-function gradeCurrent(grade) {
-  if (!review || !review.flipped) return;
+function chooseOption(btn) {
+  if (!review || review.answered) return;
   const card = currentReviewCard();
-  const updated = gradeCard(card, grade);
-  state.cards = state.cards.map((c) => (c.id === card.id ? updated : c));
-  saveLocal();
-  scheduleSync();
-  review.stats[grade] += 1;
+  const cardEl = $('reviewCard');
+  cardEl.classList.remove('pop', 'shake');
+  void cardEl.offsetWidth;
+  if (btn.dataset.correct === 'true') {
+    review.answered = true;
+    btn.classList.add('is-correct');
+    const slot = document.getElementById('clozeSlot');
+    if (slot) {
+      slot.textContent = card.answer;
+      slot.classList.add('revealed');
+    }
+    const grade = review.hadWrong ? 'again' : 'good';
+    const updated = gradeCard(card, grade);
+    state.cards = state.cards.map((c) => (c.id === card.id ? updated : c));
+    saveLocal();
+    scheduleSync();
+    review.stats[grade] += 1;
+    review.streak = review.hadWrong ? review.streak : review.streak + 1;
+    review.bestStreak = Math.max(review.bestStreak, review.streak);
+    $('reviewStreakChip').textContent = `🔥 ${review.streak} streak`;
+    $('reviewStatus').textContent = 'Nice. Press Enter for next card.';
+    $('reviewNextBtn').hidden = false;
+    cardEl.classList.add('pop');
+  } else {
+    review.hadWrong = true;
+    review.streak = 0;
+    btn.classList.add('is-wrong');
+    $('reviewStreakChip').textContent = '🔥 0 streak';
+    $('reviewStatus').textContent = 'Close—try another key.';
+    cardEl.classList.add('shake');
+  }
+}
+
+function nextReviewCard() {
+  if (!review || !review.answered) return;
   review.idx += 1;
   if (review.idx >= review.queue.length) {
     $('reviewSession').hidden = true;
     $('reviewDone').hidden = false;
     $('reviewProgress').textContent = '';
     const s = review.stats;
-    $('reviewSummary').textContent = `${s.good} good · ${s.easy} easy · ${s.again} again. Come back later for the ones you missed.`;
+    $('reviewSummary').textContent = `${s.good} good · ${s.again} needs review · best streak ${review.bestStreak}`;
     review = null;
   } else {
     renderReviewCard();
@@ -492,19 +549,21 @@ $('deleteDeckBtn').addEventListener('click', () => {
   if (deck && confirm(`Delete deck "${deck.name}" and all its cards?`)) deleteDeck(deckId);
 });
 
-$('flashcard').addEventListener('click', flipCard);
-$('gradeAgain').addEventListener('click', () => gradeCurrent('again'));
-$('gradeGood').addEventListener('click', () => gradeCurrent('good'));
-$('gradeEasy').addEventListener('click', () => gradeCurrent('easy'));
+$('reviewOptions').addEventListener('click', (e) => {
+  const btn = e.target.closest('.choice-btn');
+  if (btn) chooseOption(btn);
+});
+$('reviewNextBtn').addEventListener('click', nextReviewCard);
 
 document.addEventListener('keydown', (e) => {
   if ($('viewReview').hidden || !review) return;
-  if (e.code === 'Space' || e.code === 'Enter') {
+  if (['1', '2', '3'].includes(e.key)) {
+    const btn = $('reviewOptions').querySelector(`.choice-btn[data-key="${e.key}"]`);
+    if (btn) chooseOption(btn);
+  } else if ((e.key === 'Enter' || e.code === 'Space') && review.answered) {
     e.preventDefault();
-    flipCard();
-  } else if (e.key === '1') gradeCurrent('again');
-  else if (e.key === '2') gradeCurrent('good');
-  else if (e.key === '3') gradeCurrent('easy');
+    nextReviewCard();
+  }
 });
 
 window.addEventListener('hashchange', route);

@@ -102,6 +102,22 @@ export function toJSON(deck, cards) {
 const DEFINITION_VERBS = /^(.{2,80}?)\s+(is|are|means|refers to|defined as|describes)\s+(.{3,200})$/i;
 const DEFINITION_BLOCKLIST = new Set(['this', 'that', 'there', 'it', 'he', 'she', 'they', 'these', 'those', 'then', 'thus', 'the', 'a', 'an']);
 
+function shuffled(items, random) {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+export function buildOptions(card, pool, random = Math.random) {
+  const distractors = [...new Set(pool.map((c) => c.answer).filter((a) => a && a !== card.answer))];
+  if (distractors.length < 2) return null;
+  const chosen = shuffled(distractors, random).slice(0, 2);
+  return shuffled([card.answer, ...chosen], random);
+}
+
 export function generateLocalCards(text, count = 8) {
   const sentences = text
     .split(/\n+/)
