@@ -9,6 +9,7 @@ const SUPABASE_ANON_KEY = 'sb_publishable_pXlctYCCkPobf7pAJZH8MQ_aGP0Uw21';
 const FUNCTION_URL = `${SUPABASE_URL}/functions/v1/airzo-ai`;
 const LS_DECKS = 'airzo.decks';
 const LS_CARDS = 'airzo.cards';
+const LS_NOTES = 'airzo.notes';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { flowType: 'implicit', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
@@ -16,11 +17,15 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-const state = { decks: [], cards: [], session: null, xp: 0, focusStats: { minutes: 0, sessions: 0 }, activity: {} };
+const state = { decks: [], cards: [], notes: [], session: null, xp: 0, focusStats: { minutes: 0, sessions: 0 }, activity: {} };
 let generated = [];
 let generatedDeckId = null;
 let review = null;
 let quiz = null;
+let currentNoteId = null;
+let noteGenerated = [];
+let noteGeneratedDeckId = null;
+let notesSyncTimer = null;
 let cmdCommands = [];
 let cmdMatches = [];
 let cmdIndex = 0;
@@ -56,15 +61,18 @@ function loadLocal() {
   try {
     state.decks = JSON.parse(localStorage.getItem(LS_DECKS) || '[]');
     state.cards = JSON.parse(localStorage.getItem(LS_CARDS) || '[]');
+    state.notes = JSON.parse(localStorage.getItem(LS_NOTES) || '[]');
   } catch {
     state.decks = [];
     state.cards = [];
+    state.notes = [];
   }
 }
 
 function saveLocal() {
   localStorage.setItem(LS_DECKS, JSON.stringify(state.decks));
   localStorage.setItem(LS_CARDS, JSON.stringify(state.cards));
+  localStorage.setItem(LS_NOTES, JSON.stringify(state.notes));
 }
 
 function scheduleSync() {
@@ -87,9 +95,10 @@ async function syncNow() {
 }
 
 async function pullMerge() {
-  const [decksRes, cardsRes] = await Promise.all([
+  const [decksRes, cardsRes, notesRes] = await Promise.all([
     supabase.from('decks').select('*'),
     supabase.from('cards').select('*'),
+    supabase.from('notes').select('*'),
   ]);
   if (decksRes.error || cardsRes.error) return;
   const merge = (local, remote) => {
@@ -102,8 +111,10 @@ async function pullMerge() {
   };
   state.decks = merge(state.decks, decksRes.data || []);
   state.cards = merge(state.cards, cardsRes.data || []);
+  if (!notesRes.error) state.notes = merge(state.notes, notesRes.data || []);
   saveLocal();
   await syncNow();
+  if (!notesRes.error) await syncNotesNow();
 }
 
 async function callFunction(payload) {
@@ -229,7 +240,7 @@ function renderDeck(id) {
 }
 
 function showView(name) {
-  const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus', progress: 'viewProgress' };
+  const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus', progress: 'viewProgress', notes: 'viewNotes' };
   for (const [key, id] of Object.entries(views)) {
     const el = $(id);
     el.hidden = key !== name;
@@ -427,6 +438,8 @@ function route() {
   } else if (parts[0] === 'progress') {
     showView('progress');
     renderHeatmap();
+  } else if (parts[0] === 'notes') {
+    showNotes();
   } else {
     showLibrary();
   }
@@ -781,6 +794,7 @@ function buildCommands() {
     { label: 'Review due cards', run: () => { location.hash = '#/review/all'; } },
     { label: 'Weak cards trainer', run: () => { location.hash = '#/review/weak'; } },
     { label: 'Focus timer', run: () => { location.hash = '#/focus'; } },
+    { label: 'My notes', run: () => { location.hash = '#/notes'; } },
     { label: 'New deck', run: () => { location.hash = '#/'; $('newDeckForm').hidden = false; $('newDeckName').focus(); } },
   ];
   for (const d of state.decks) {
@@ -820,6 +834,190 @@ function runCommand(index) {
   closePalette();
   if (cmd) cmd.run();
 }
+
+function scheduleNotesSync() {
+  if (!state.session) return;
+  clearTimeout(notesSyncTimer);
+  notesSyncTimer = setTimeout(syncNotesNow, 800);
+}
+
+async function syncNotesNow() {
+  if (!state.session) return;
+  const userId = state.session.user.id;
+  await supabase.from('notes').upsert(state.notes.map((n) => ({ ...n, user_id: userId })));
+}
+
+function showNotes() {
+  showView('notes');
+  renderNoteDeckSelect();
+  renderNotes(currentNoteId);
+}
+
+function renderNotes(selectId) {
+  currentNoteId = selectId || (state.notes[0] ? state.notes[0].id : null);
+  renderNoteList();
+  renderNoteEditor();
+}
+
+function renderNoteList() {
+  $('notesList').innerHTML = state.notes.length
+    ? state.notes.map((n) => `
+      <button type="button" class="note-item ${n.id === currentNoteId ? 'active' : ''}" data-note="${n.id}">
+        <span class="note-item-title">${esc(n.title || 'Untitled note')}</span>
+        <span class="note-item-snippet">${esc((n.content || '').slice(0, 60))}</span>
+      </button>`).join('')
+    : '<p class="muted">No notes yet — create your first note.</p>';
+}
+
+function renderNoteEditor() {
+  const note = state.notes.find((n) => n.id === currentNoteId);
+  $('noteEditor').hidden = !note;
+  $('notesEmpty').hidden = Boolean(note);
+  if (!note) return;
+  $('noteTitle').value = note.title;
+  $('noteContent').value = note.content;
+}
+
+function renderNoteDeckSelect() {
+  $('noteDeck').innerHTML = state.decks.length
+    ? state.decks.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')
+    : '<option value="">Create a deck first</option>';
+}
+
+function createNote() {
+  const note = { id: uid(), title: 'Untitled note', content: '', created_at: nowIso(), updated_at: nowIso() };
+  state.notes.unshift(note);
+  saveLocal();
+  scheduleNotesSync();
+  currentNoteId = note.id;
+  renderNoteList();
+  renderNoteEditor();
+}
+
+function updateNote(id, fields) {
+  const note = state.notes.find((n) => n.id === id);
+  if (!note) return;
+  Object.assign(note, fields, { updated_at: nowIso() });
+  saveLocal();
+  scheduleNotesSync();
+  renderNoteList();
+}
+
+function deleteNote(id) {
+  state.notes = state.notes.filter((n) => n.id !== id);
+  saveLocal();
+  if (state.session) supabase.from('notes').delete().eq('id', id).then(scheduleNotesSync);
+}
+
+function renderNoteGenerated() {
+  $('noteGeneratedArea').hidden = noteGenerated.length === 0;
+  $('noteGeneratedList').innerHTML = noteGenerated.map((c, i) => `
+    <div class="generated-item">
+      <div>
+        <span class="type-badge ${c.type}">${c.type}</span>
+        <div class="card-q" style="margin-top:6px;">${esc(c.question)}</div>
+        <div class="card-a">${esc(c.answer)}</div>
+      </div>
+      <button type="button" class="icon-btn" data-note-remove="${i}">Remove</button>
+    </div>`).join('');
+  $('noteAddGeneratedBtn').textContent = `Add ${noteGenerated.length} card${noteGenerated.length === 1 ? '' : 's'} to deck`;
+}
+
+$('newNoteBtn').addEventListener('click', createNote);
+
+$('notesList').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-note]');
+  if (!btn) return;
+  currentNoteId = btn.dataset.note;
+  renderNoteList();
+  renderNoteEditor();
+});
+
+$('noteTitle').addEventListener('input', () => {
+  if (currentNoteId) updateNote(currentNoteId, { title: $('noteTitle').value });
+});
+
+$('noteContent').addEventListener('input', () => {
+  if (currentNoteId) updateNote(currentNoteId, { content: $('noteContent').value });
+});
+
+$('noteDeleteBtn').addEventListener('click', () => {
+  const note = state.notes.find((n) => n.id === currentNoteId);
+  if (!note) return;
+  if (!confirm(`Delete note "${note.title || 'Untitled note'}"?`)) return;
+  deleteNote(currentNoteId);
+  currentNoteId = state.notes[0] ? state.notes[0].id : null;
+  renderNoteList();
+  renderNoteEditor();
+});
+
+$('noteManualBtn').addEventListener('click', () => {
+  $('noteManualForm').hidden = !$('noteManualForm').hidden;
+});
+
+$('noteManualForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const deckId = $('noteDeck').value;
+  if (!deckId) return toast('Create a deck first.', 'error');
+  const card = {
+    type: $('noteCardType').value,
+    question: $('noteCardQ').value.trim(),
+    answer: $('noteCardA').value.trim(),
+  };
+  if (!card.question || !card.answer) return;
+  addCards(deckId, [card]);
+  $('noteCardQ').value = '';
+  $('noteCardA').value = '';
+  $('noteManualForm').hidden = true;
+  const deck = state.decks.find((d) => d.id === deckId);
+  toast(`Card added to "${deck ? deck.name : 'deck'}".`);
+});
+
+$('noteAiBtn').addEventListener('click', async () => {
+  const note = state.notes.find((n) => n.id === currentNoteId);
+  const text = note ? note.content.trim() : '';
+  if (!text) return toast('Write some note content first.', 'error');
+  if (!state.decks.length) return toast('Create a deck first.', 'error');
+  $('noteAiBtn').disabled = true;
+  $('noteAiBtn').textContent = 'Generating…';
+  try {
+    let cards;
+    try {
+      const data = await callFunction({ action: 'generate', text, count: 8 });
+      cards = parseGeneratedCards(data);
+    } catch (err) {
+      cards = generateLocalCards(text, 8);
+      if (!cards.length) throw err;
+      toast(`AI unavailable (${err.message}) — generated ${cards.length} cards locally.`, 'error');
+    }
+    noteGenerated = cards;
+    noteGeneratedDeckId = $('noteDeck').value;
+    renderNoteGenerated();
+    if (cards.length) toast(`Generated ${cards.length} cards — review them below.`);
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    $('noteAiBtn').disabled = false;
+    $('noteAiBtn').textContent = '✨ Generate with AI';
+  }
+});
+
+$('noteGeneratedList').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-note-remove]');
+  if (!btn) return;
+  noteGenerated.splice(Number(btn.dataset.noteRemove), 1);
+  renderNoteGenerated();
+});
+
+$('noteAddGeneratedBtn').addEventListener('click', () => {
+  if (!noteGenerated.length) return;
+  const deckId = noteGeneratedDeckId || $('noteDeck').value;
+  addCards(deckId, noteGenerated);
+  const deck = state.decks.find((d) => d.id === deckId);
+  noteGenerated = [];
+  renderNoteGenerated();
+  toast(`Added cards to "${deck ? deck.name : 'deck'}".`);
+});
 
 $('weakBtn').addEventListener('click', () => { location.hash = '#/review/weak'; });
 
