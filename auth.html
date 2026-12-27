@@ -67,45 +67,6 @@
       margin-bottom: 22px;
     }
 
-    .oauth-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      margin-bottom: 18px;
-    }
-
-    .oauth-btn {
-      width: 100%;
-      justify-content: center;
-      background: var(--surface);
-      border: 1.5px solid var(--ink);
-      color: var(--ink);
-      box-shadow: 0 3px 0 var(--ink);
-    }
-
-    .oauth-btn:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 5px 0 var(--ink);
-    }
-
-    .divider {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin: 18px 0;
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      color: var(--ink-soft);
-    }
-
-    .divider::before,
-    .divider::after {
-      content: "";
-      flex: 1;
-      height: 1px;
-      background: var(--border);
-    }
-
     .field-group {
       margin-bottom: 14px;
     }
@@ -209,17 +170,6 @@
         <p id="authSubtitle">Sync your decks and study streaks across devices.</p>
       </div>
 
-      <div class="oauth-stack">
-        <button type="button" class="btn oauth-btn" id="githubOAuthBtn">
-          Continue with GitHub
-        </button>
-        <button type="button" class="btn oauth-btn" id="googleOAuthBtn">
-          Continue with Google
-        </button>
-      </div>
-
-      <div class="divider">OR WITH EMAIL</div>
-
       <form id="authForm">
         <div class="field-group">
           <label for="emailInput">EMAIL</label>
@@ -245,7 +195,7 @@
   </main>
 
   <script type="module">
-    import { createClient } from 'https://esm.sh';
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
     // 1. UI Mode Toggle (Log in vs Sign up)
     let mode = new URLSearchParams(window.location.search).get('mode') === 'signup' ? 'signup' : 'login';
@@ -288,7 +238,7 @@
     }
 
     // 2. Initialize Supabase Client
-    const SUPABASE_URL = 'https://supabase.co';
+    const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_pXlctYCCkPobf7pAJZH8MQ_aGP0Uw21';
     const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -335,19 +285,6 @@
       }
     });
 
-    // 4. OAuth Handlers (GitHub & Google)
-    async function signInWithOAuth(provider) {
-      const { error } = await supabaseClient.auth.signInWithOAuth({
-        provider,
-        options: {
-          redirectTo: `${window.location.origin}/app.html`
-        }
-      });
-      if (error) showAlert(error.message, 'error');
-    }
-
-    document.getElementById('githubOAuthBtn').addEventListener('click', () => signInWithOAuth('github'));
-    document.getElementById('googleOAuthBtn').addEventListener('click', () => signInWithOAuth('google'));
   </script>
 </body>
 </html>
