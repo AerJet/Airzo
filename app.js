@@ -10,7 +10,9 @@ const FUNCTION_URL = `${SUPABASE_URL}/functions/v1/airzo-ai`;
 const LS_DECKS = 'airzo.decks';
 const LS_CARDS = 'airzo.cards';
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { flowType: 'implicit', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+});
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
@@ -497,9 +499,36 @@ document.addEventListener('keydown', (e) => {
 
 window.addEventListener('hashchange', route);
 
-supabase.auth.getSession().then(async ({ data: { session } }) => {
+function waitForSession() {
+  return supabase.auth.getSession().then(({ data: { session } }) => {
+    if (session) return session;
+    return new Promise((resolve) => {
+      const timeout = setTimeout(() => {
+        subscription.subscription.unsubscribe();
+        resolve(null);
+      }, 4000);
+      const { data: subscription } = supabase.auth.onAuthStateChange((event, nextSession) => {
+        if (event === 'SIGNED_IN' && nextSession) {
+          clearTimeout(timeout);
+          subscription.subscription.unsubscribe();
+          resolve(nextSession);
+        }
+      });
+    });
+  });
+}
+
+async function initApp() {
+  const queryParams = new URLSearchParams(location.search);
+  const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const errorParams = queryParams.get('error') ? queryParams : hashParams.get('error') ? hashParams : null;
+  if (errorParams) {
+    location.href = `auth.html?${errorParams.toString()}`;
+    return;
+  }
+  const session = await waitForSession();
   if (!session) {
-    location.href = 'auth.html';
+    location.href = 'auth.html?reason=auth';
     return;
   }
   state.session = session;
@@ -507,7 +536,9 @@ supabase.auth.getSession().then(async ({ data: { session } }) => {
   route();
   await pullMerge();
   route();
-});
+}
+
+initApp();
 
 supabase.auth.onAuthStateChange((event) => {
   if (event === 'SIGNED_OUT') location.href = 'auth.html';

@@ -237,10 +237,21 @@
       authAlert.className = `auth-alert ${type}`;
     }
 
+    const queryParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const errorDescription = queryParams.get('error_description') || hashParams.get('error_description');
+    if (errorDescription) {
+      showAlert(errorDescription, 'error');
+    } else if (queryParams.get('reason') === 'auth') {
+      showAlert("We couldn't complete sign-in. Try logging in with your password, or sign up again for a new verification email.", 'error');
+    }
+
     // 2. Initialize Supabase Client
     const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_pXlctYCCkPobf7pAJZH8MQ_aGP0Uw21';
-    const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { flowType: 'implicit', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    });
 
     // Redirect immediately if user already has an active session
     supabaseClient.auth.getSession().then(({ data: { session } }) => {
