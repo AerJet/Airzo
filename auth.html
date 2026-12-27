@@ -245,7 +245,7 @@
   </main>
 
   <script type="module">
-    import { createClient } from 'https://esm.sh';
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
     // 1. UI Mode Toggle (Log in vs Sign up)
     let mode = new URLSearchParams(window.location.search).get('mode') === 'signup' ? 'signup' : 'login';
@@ -288,7 +288,7 @@
     }
 
     // 2. Initialize Supabase Client
-    const SUPABASE_URL = 'https://supabase.co';
+    const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_pXlctYCCkPobf7pAJZH8MQ_aGP0Uw21';
     const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
