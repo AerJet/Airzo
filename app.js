@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   uid, nowIso, newCard, gradeCard, dueCards,
-  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions,
+  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp,
 } from './engine.js';
 
 const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
@@ -16,12 +16,31 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-const state = { decks: [], cards: [], session: null };
+const state = { decks: [], cards: [], session: null, xp: 0 };
 let generated = [];
 let generatedDeckId = null;
 let review = null;
 let syncTimer = null;
+let xpSyncTimer = null;
 let alertTimer = null;
+
+function renderXp() {
+  const { level } = levelFromXp(state.xp);
+  $('xpChip').textContent = `⚡ ${state.xp} XP · Lvl ${level}`;
+}
+
+function addXp(amount) {
+  state.xp += amount;
+  localStorage.setItem('airzo.xp', String(state.xp));
+  renderXp();
+  if (!state.session) return;
+  clearTimeout(xpSyncTimer);
+  xpSyncTimer = setTimeout(() => {
+    supabase.auth.updateUser({ data: { xp: state.xp } }).then(({ error }) => {
+      if (!error) setSyncStatus('Synced ✓');
+    });
+  }, 1500);
+}
 
 function toast(message, type = 'success') {
   const el = $('appAlert');
@@ -336,11 +355,13 @@ function chooseOption(btn) {
     state.cards = state.cards.map((c) => (c.id === card.id ? updated : c));
     saveLocal();
     scheduleSync();
+    const gained = xpForAnswer(review.hadWrong);
+    addXp(gained);
     review.stats[grade] += 1;
     review.streak = review.hadWrong ? review.streak : review.streak + 1;
     review.bestStreak = Math.max(review.bestStreak, review.streak);
     $('reviewStreakChip').textContent = `🔥 ${review.streak} streak`;
-    $('reviewStatus').textContent = 'Nice. Press Enter for next card.';
+    $('reviewStatus').textContent = `Nice. +${gained} XP — press Enter for next card.`;
     $('reviewNextBtn').hidden = false;
     cardEl.classList.add('pop');
   } else {
@@ -616,6 +637,11 @@ async function initApp() {
     return;
   }
   state.session = session;
+  const metaXp = Number(session.user.user_metadata?.xp || 0);
+  const localXp = Number(localStorage.getItem('airzo.xp') || 0);
+  state.xp = Math.max(metaXp, localXp);
+  localStorage.setItem('airzo.xp', String(state.xp));
+  renderXp();
   loadLocal();
   route();
   await pullMerge();

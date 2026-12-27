@@ -53,20 +53,24 @@
     .deck-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
     .deck-actions .btn { padding: 7px 12px; font-size: 0.8rem; box-shadow: none; }
 
-    .ingest-card { margin-bottom: 36px; }
+    .ingest-card { margin-bottom: 36px; padding: 36px; }
+    .ingest-card .app-row { margin-bottom: 18px; }
+    .ingest-card h3 { margin-bottom: 10px; }
+    .ingest-card > p { margin-bottom: 22px; }
+    .ingest-card textarea { min-height: 180px; }
     .ingest-card textarea,
     .ingest-card input[type="text"],
     .ingest-card input:not([type]),
     .ingest-card select {
       width: 100%;
-      padding: 11px 14px;
+      padding: 13px 16px;
       border-radius: 10px;
       border: 1.5px solid var(--ink);
       background: var(--bg);
       font-family: var(--font-body);
-      font-size: 0.94rem;
+      font-size: 0.96rem;
       color: var(--ink);
-      margin-bottom: 12px;
+      margin-bottom: 14px;
     }
 
     .ingest-card textarea:focus,
@@ -90,12 +94,14 @@
       align-items: flex-start;
       justify-content: space-between;
       gap: 12px;
-      padding: 12px 14px;
+      padding: 16px;
       border: 1.5px solid var(--border);
       border-radius: 12px;
       background: var(--surface);
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
+
+    #generatedArea { margin-top: 24px; }
 
     .card-row .card-q { font-weight: 600; font-size: 0.94rem; }
     .card-row .card-a { color: var(--ink-soft); font-size: 0.88rem; margin-top: 4px; }
@@ -150,6 +156,7 @@
       </nav>
 
       <div class="nav-actions">
+        <span class="streak-chip" id="xpChip">⚡ 0 XP · Lvl 1</span>
         <span class="sync-status" id="syncStatus">Local</span>
         <button type="button" class="btn btn-ghost" id="logoutBtn">Log out</button>
       </div>
@@ -182,7 +189,7 @@
         <h3>Turn notes into flashcards</h3>
         <p>Paste lecture notes, upload a PDF, or fetch a YouTube transcript — then generate Q&amp;A and cloze cards with AI. If the AI is unavailable, cards are generated locally in your browser instead.</p>
 
-        <textarea id="ingestText" rows="6" placeholder="Paste lecture notes, definitions, formulas…"></textarea>
+        <textarea id="ingestText" rows="8" placeholder="Paste lecture notes, definitions, formulas…"></textarea>
 
         <div class="app-row" style="justify-content:flex-start;">
           <input type="file" id="pdfInput" accept="application/pdf" hidden>

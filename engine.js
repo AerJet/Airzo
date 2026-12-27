@@ -102,6 +102,14 @@ export function toJSON(deck, cards) {
 const DEFINITION_VERBS = /^(.{2,80}?)\s+(is|are|means|refers to|defined as|describes)\s+(.{3,200})$/i;
 const DEFINITION_BLOCKLIST = new Set(['this', 'that', 'there', 'it', 'he', 'she', 'they', 'these', 'those', 'then', 'thus', 'the', 'a', 'an']);
 
+export function xpForAnswer(hadWrong) {
+  return hadWrong ? 5 : 10;
+}
+
+export function levelFromXp(xp) {
+  return { level: Math.floor(xp / 100) + 1, intoLevel: xp % 100, needed: 100 };
+}
+
 function shuffled(items, random) {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i--) {
