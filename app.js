@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   uid, nowIso, newCard, gradeCard, dueCards,
   toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp, breakMinutes, focusXp, formatClock, formatMinutes, dateKey, buildHeatmap, currentStreak, bestStreak, shuffle,
+  parseInlineCard, paragraphIndexAt, noteSourceForCard,
 } from './engine.js';
 
 const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
@@ -24,6 +25,9 @@ let review = null;
 let quiz = null;
 let currentNoteId = null;
 let currentFolder = '';
+let currentDeckFolder = '';
+let inlineCardDraft = null;
+let pendingNoteAnchor = '';
 let sidebarInited = false;
 let noteGenerated = [];
 let noteGeneratedDeckId = null;
@@ -83,17 +87,26 @@ function scheduleSync() {
   syncTimer = setTimeout(syncNow, 800);
 }
 
+function missingColumnError(error, column) {
+  const message = String(error?.message || '').toLowerCase();
+  return message.includes(column.toLowerCase()) || message.includes('schema cache');
+}
+
 async function syncNow() {
   if (!state.session) return;
   const userId = state.session.user.id;
-  await supabase.from('decks').upsert(
-    state.decks.map((d) => ({ ...d, user_id: userId }))
-  ).then(async (res) => {
-    if (res.error) return res;
-    return supabase.from('cards').upsert(
-      state.cards.map((c) => ({ ...c, user_id: userId }))
-    );
-  });
+  const deckRows = state.decks.map((d) => ({ ...d, user_id: userId }));
+  let deckRes = await supabase.from('decks').upsert(deckRows);
+  if (deckRes.error && missingColumnError(deckRes.error, 'folder')) {
+    deckRes = await supabase.from('decks').upsert(deckRows.map(({ folder, ...deck }) => deck));
+  }
+  if (deckRes.error) return deckRes;
+  const cardRows = state.cards.map((c) => ({ ...c, user_id: userId }));
+  let cardRes = await supabase.from('cards').upsert(cardRows);
+  if (cardRes.error && ['note_id', 'note_paragraph', 'note_anchor'].some((column) => missingColumnError(cardRes.error, column))) {
+    cardRes = await supabase.from('cards').upsert(cardRows.map(({ note_id, note_paragraph, note_anchor, ...card }) => card));
+  }
+  return cardRes;
 }
 
 async function pullMerge() {
@@ -107,7 +120,13 @@ async function pullMerge() {
     const map = new Map(local.map((item) => [item.id, item]));
     for (const row of remote) {
       const existing = map.get(row.id);
-      if (!existing || String(row.updated_at) > String(existing.updated_at)) map.set(row.id, row);
+      if (!existing || String(row.updated_at) > String(existing.updated_at)) {
+        const merged = { ...row };
+        for (const key of ['folder', 'note_id', 'note_paragraph', 'note_anchor']) {
+          if (row[key] === undefined && existing?.[key] !== undefined) merged[key] = existing[key];
+        }
+        map.set(row.id, merged);
+      }
     }
     return [...map.values()];
   };
@@ -138,8 +157,8 @@ function deckCards(deckId) {
   return state.cards.filter((c) => c.deck_id === deckId);
 }
 
-function createDeck(name) {
-  const deck = { id: uid(), name: name.trim(), created_at: nowIso(), updated_at: nowIso() };
+function createDeck(name, folder = '') {
+  const deck = { id: uid(), name: name.trim(), folder: folder.trim(), created_at: nowIso(), updated_at: nowIso() };
   state.decks.push(deck);
   saveLocal();
   scheduleSync();
@@ -175,17 +194,30 @@ function deleteDeck(id) {
   render();
 }
 
+function renderDeckFilters() {
+  const folders = [...new Set(state.decks.map((d) => d.folder).filter(Boolean))].sort();
+  if (currentDeckFolder && !folders.includes(currentDeckFolder)) currentDeckFolder = '';
+  $('deckFilters').hidden = state.decks.length === 0;
+  $('deckFilters').innerHTML = [
+    `<button type="button" class="deck-filter ${currentDeckFolder === '' ? 'active' : ''}" data-deck-folder="">All decks <span>${state.decks.length}</span></button>`,
+    ...folders.map((folder) => `<button type="button" class="deck-filter ${currentDeckFolder === folder ? 'active' : ''}" data-deck-folder="${esc(folder)}">${esc(folder)} <span>${state.decks.filter((d) => d.folder === folder).length}</span></button>`),
+  ].join('');
+}
+
 function renderDeckGrid() {
+  renderDeckFilters();
   const grid = $('deckGrid');
-  $('emptyDecks').hidden = state.decks.length > 0;
-  grid.innerHTML = state.decks.map((d, i) => {
+  const visible = currentDeckFolder ? state.decks.filter((d) => d.folder === currentDeckFolder) : state.decks;
+  $('emptyDecks').hidden = visible.length > 0;
+  $('emptyDecks').textContent = state.decks.length ? 'No decks in this folder.' : 'No decks yet — create one below or generate cards from your notes.';
+  grid.innerHTML = visible.map((d, i) => {
     const cards = deckCards(d.id);
     const due = dueCards(cards).length;
     return `
       <article class="bento-card deck-card" style="animation-delay:${i * 60}ms">
         <div class="bento-tag">DECK</div>
         <h3>${esc(d.name)}</h3>
-        <span class="deck-meta">${cards.length} cards · ${due} due</span>
+        <span class="deck-meta">${d.folder ? `${esc(d.folder)} · ` : ''}${cards.length} cards · ${due} due</span>
         <div class="deck-actions">
           <a class="btn btn-primary" href="#/review/${d.id}">Review</a>
           <a class="btn btn-secondary" href="#/deck/${d.id}">Open</a>
@@ -226,6 +258,7 @@ function renderDeck(id) {
   }
   const cards = deckCards(id);
   $('deckTitle').textContent = deck.name;
+  $('deckFolder').value = deck.folder || '';
   $('deckReviewLink').href = `#/review/${id}`;
   $('deckQuizLink').href = `#/quiz/${id}`;
   $('emptyCards').hidden = cards.length > 0;
@@ -262,6 +295,12 @@ function showLibrary() {
   $('weakCount').textContent = state.cards.filter((c) => c.lapses > 0).length;
 }
 
+function render() {
+  const parts = (location.hash || '#/').replace(/^#\//, '').split('/');
+  if (parts[0] === 'deck' && parts[1]) renderDeck(parts[1]);
+  else showLibrary();
+}
+
 function exportDeck(deckId, format) {
   const deck = state.decks.find((d) => d.id === deckId);
   if (!deck) return;
@@ -289,7 +328,7 @@ function reviewDistractorPool() {
   return pool.length >= 3 ? pool : state.cards;
 }
 
-function startReview(deckId) {
+function startReview(deckId, drill = false) {
   const weakOnly = deckId === 'weak';
   const deck = !weakOnly && deckId && deckId !== 'all' ? state.decks.find((d) => d.id === deckId) : null;
   const pool = weakOnly
@@ -297,9 +336,8 @@ function startReview(deckId) {
     : deck ? deckCards(deck.id) : state.cards;
   const distractorPool = pool.length >= 3 ? pool : state.cards;
   const duePool = weakOnly ? pool : dueCards(pool);
-  const queue = duePool
-    .filter((c) => buildOptions(c, distractorPool) !== null)
-    .map((c) => c.id);
+  const eligible = duePool.filter((c) => buildOptions(c, distractorPool) !== null);
+  const queue = (drill ? shuffle(eligible).slice(0, 10) : eligible).map((c) => c.id);
   if (!queue.length) {
     const message = weakOnly
       ? 'No weak cards — nice work! Cards you miss will appear here.'
@@ -314,20 +352,27 @@ function startReview(deckId) {
     queue,
     idx: 0,
     deckId: weakOnly ? null : deck ? deck.id : null,
-    deckName: weakOnly ? 'Weak cards' : deck ? deck.name : 'All decks',
+    deckName: drill ? 'Weak-card speed round' : weakOnly ? 'Weak cards' : deck ? deck.name : 'All decks',
     streak: 0,
     bestStreak: 0,
     stats: { good: 0, again: 0 },
     answered: false,
     hadWrong: false,
+    drill,
+    score: 0,
+    xpEarned: 0,
+    endsAt: drill ? Date.now() + 60000 : null,
+    timerId: null,
   };
   showView('review');
   $('reviewSession').hidden = false;
   $('reviewDone').hidden = true;
   renderReviewCard();
+  if (drill) review.timerId = setInterval(tickWeakDrill, 250);
 }
 
 function currentReviewCard() {
+  if (!review) return null;
   return state.cards.find((c) => c.id === review.queue[review.idx]);
 }
 
@@ -337,10 +382,16 @@ function renderReviewCard() {
   review.options = buildOptions(card, reviewDistractorPool()) || [];
   review.answered = false;
   review.hadWrong = false;
-  $('reviewProgress').textContent = `${review.idx + 1} / ${review.queue.length}`;
+  if (review.drill) {
+    const remaining = Math.max(0, Math.round((review.endsAt - Date.now()) / 1000));
+    $('reviewProgress').textContent = `${formatClock(remaining)} · ${review.idx + 1}/${review.queue.length}`;
+    $('reviewStreakChip').textContent = `⚡ ${review.score} correct`;
+  } else {
+    $('reviewProgress').textContent = `${review.idx + 1} / ${review.queue.length}`;
+    $('reviewStreakChip').textContent = `🔥 ${review.streak} streak`;
+  }
   $('reviewDeckChip').textContent = `📚 ${review.deckName}`;
-  $('reviewStreakChip').textContent = `🔥 ${review.streak} streak`;
-  $('reviewQLabel').textContent = `${card.type === 'cloze' ? 'CLOZE RECALL' : 'Q&A RECALL'} · PRESS 1–3 OR CLICK`;
+  $('reviewQLabel').textContent = `${review.drill ? 'SPEED ROUND · ' : ''}${card.type === 'cloze' ? 'CLOZE RECALL' : 'Q&A RECALL'} · PRESS 1–3 OR CLICK`;
   if (card.question.includes('[...]')) {
     const [before, after] = card.question.split('[...]');
     $('reviewQuestion').innerHTML = `${esc(before)}<span class="cloze-blank" id="clozeSlot">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</span>${esc(after)}`;
@@ -352,8 +403,9 @@ function renderReviewCard() {
       <kbd>${i + 1}</kbd>
       <span>${esc(option)}</span>
     </button>`).join('');
-  $('reviewStatus').textContent = 'Press 1, 2, or 3 to answer';
+  $('reviewStatus').textContent = review.drill ? 'Answer quickly — first-try correct answers earn +5 bonus XP.' : 'Press 1, 2, or 3 to answer';
   $('reviewNextBtn').hidden = true;
+  $('reviewNoteBtn').hidden = !card.note_id || !state.notes.some((note) => note.id === card.note_id);
 }
 
 function chooseOption(btn) {
@@ -375,13 +427,16 @@ function chooseOption(btn) {
     state.cards = state.cards.map((c) => (c.id === card.id ? updated : c));
     saveLocal();
     scheduleSync();
-    const gained = xpForAnswer(review.hadWrong);
+    const firstTryDrill = review.drill && !review.hadWrong;
+    const gained = xpForAnswer(review.hadWrong) + (firstTryDrill ? 5 : 0);
     addXp(gained);
     logActivity();
     review.stats[grade] += 1;
     review.streak = review.hadWrong ? review.streak : review.streak + 1;
     review.bestStreak = Math.max(review.bestStreak, review.streak);
-    $('reviewStreakChip').textContent = `🔥 ${review.streak} streak`;
+    if (review.drill) review.xpEarned += gained;
+    if (firstTryDrill) review.score += 1;
+    $('reviewStreakChip').textContent = review.drill ? `⚡ ${review.score} correct` : `🔥 ${review.streak} streak`;
     $('reviewStatus').textContent = `Nice. +${gained} XP — press Enter for next card.`;
     $('reviewNextBtn').hidden = false;
     cardEl.classList.add('pop');
@@ -389,7 +444,7 @@ function chooseOption(btn) {
     review.hadWrong = true;
     review.streak = 0;
     btn.classList.add('is-wrong');
-    $('reviewStreakChip').textContent = '🔥 0 streak';
+    $('reviewStreakChip').textContent = review.drill ? `⚡ ${review.score} correct` : '🔥 0 streak';
     $('reviewStatus').textContent = 'Close—try another key.';
     cardEl.classList.add('shake');
   }
@@ -399,15 +454,36 @@ function nextReviewCard() {
   if (!review || !review.answered) return;
   review.idx += 1;
   if (review.idx >= review.queue.length) {
+    if (review.drill) return finishWeakDrill();
     $('reviewSession').hidden = true;
     $('reviewDone').hidden = false;
     $('reviewProgress').textContent = '';
+    $('reviewDoneTitle').textContent = 'Session complete.';
     const s = review.stats;
     $('reviewSummary').textContent = `${s.good} good · ${s.again} needs review · best streak ${review.bestStreak}`;
     review = null;
   } else {
     renderReviewCard();
   }
+}
+
+function finishWeakDrill() {
+  if (!review?.drill) return;
+  clearInterval(review.timerId);
+  const { score, bestStreak, xpEarned } = review;
+  $('reviewSession').hidden = true;
+  $('reviewDone').hidden = false;
+  $('reviewProgress').textContent = '';
+  $('reviewDoneTitle').textContent = 'Speed round complete!';
+  $('reviewSummary').textContent = `${score} correct · best streak ${bestStreak} · +${xpEarned} XP`;
+  review = null;
+}
+
+function tickWeakDrill() {
+  if (!review?.drill) return;
+  const remaining = Math.max(0, Math.round((review.endsAt - Date.now()) / 1000));
+  $('reviewProgress').textContent = `${formatClock(remaining)} · ${review.idx + 1}/${review.queue.length}`;
+  if (remaining <= 0) finishWeakDrill();
 }
 
 async function extractPdfText(file) {
@@ -425,12 +501,14 @@ async function extractPdfText(file) {
 
 function route() {
   const parts = (location.hash || '#/').replace(/^#\//, '').split('/');
+  if (review?.timerId) clearInterval(review.timerId);
+  if (parts[0] !== 'review') review = null;
   if (parts[0] !== 'quiz') cancelQuiz();
   if (parts[0] === 'deck' && parts[1]) {
     showView('deck');
     renderDeck(parts[1]);
   } else if (parts[0] === 'review') {
-    startReview(parts[1] || 'all');
+    startReview(parts[1] || 'all', parts[2] === 'drill');
   } else if (parts[0] === 'quiz' && parts[1]) {
     showView('quiz');
     renderQuiz(parts[1]);
@@ -441,7 +519,7 @@ function route() {
     showView('progress');
     renderHeatmap();
   } else if (parts[0] === 'notes') {
-    showNotes();
+    showNotes(parts[1] || currentNoteId, parts[2] === undefined ? null : Number(parts[2]));
   } else {
     showLibrary();
   }
@@ -728,6 +806,7 @@ function renderQuizPlay() {
       <kbd>${i + 1}</kbd>
       <span>${esc(option)}</span>
     </button>`).join('');
+  $('quizNoteBtn').hidden = !card.note_id || !state.notes.some((note) => note.id === card.note_id);
   updateQuizTimer();
 }
 
@@ -795,6 +874,7 @@ function buildCommands() {
     { label: 'Go to Library', run: () => { location.hash = '#/'; } },
     { label: 'Review due cards', run: () => { location.hash = '#/review/all'; } },
     { label: 'Weak cards trainer', run: () => { location.hash = '#/review/weak'; } },
+    { label: 'Drill weak cards (60s speed round)', run: () => { location.hash = '#/review/weak/drill'; } },
     { label: 'Focus timer', run: () => { location.hash = '#/focus'; } },
     { label: 'My notes', run: () => { location.hash = '#/notes'; } },
     { label: 'New deck', run: () => { location.hash = '#/'; $('newDeckForm').hidden = false; $('newDeckName').focus(); } },
@@ -849,7 +929,54 @@ async function syncNotesNow() {
   await supabase.from('notes').upsert(state.notes.map((n) => ({ ...n, user_id: userId })));
 }
 
-function showNotes() {
+function noteParagraphRange(content, index) {
+  const ranges = [];
+  const separator = /\n{2,}/g;
+  let start = 0;
+  let match;
+  while ((match = separator.exec(content))) {
+    ranges.push({ start, end: match.index });
+    start = separator.lastIndex;
+  }
+  ranges.push({ start, end: content.length });
+  return ranges[index] || ranges[0] || { start: 0, end: content.length };
+}
+
+function focusNoteParagraph(index, anchor = '') {
+  const note = state.notes.find((n) => n.id === currentNoteId);
+  if (!note) return;
+  const content = note.content || '';
+  const range = noteParagraphRange(content, index);
+  let start = range.start;
+  let end = range.end;
+  if (anchor) {
+    const position = content.indexOf(anchor, range.start);
+    if (position >= range.start && position + anchor.length <= range.end) {
+      start = position;
+      end = position + anchor.length;
+    }
+  }
+  const editor = $('noteContent');
+  editor.focus();
+  editor.setSelectionRange(start, end);
+  const line = content.slice(0, start).split('\n').length - 1;
+  const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 24;
+  editor.scrollTop = Math.max(0, line * lineHeight - editor.clientHeight / 2);
+}
+
+function openNoteSource(card) {
+  if (!card?.note_id) return toast('This card does not have a note source.', 'error');
+  const note = state.notes.find((n) => n.id === card.note_id);
+  if (!note) return toast('The source note is no longer available.', 'error');
+  currentFolder = '';
+  pendingNoteAnchor = card.note_anchor || '';
+  const paragraph = Number.isInteger(card.note_paragraph) ? card.note_paragraph : 0;
+  const hash = `#/notes/${note.id}/${paragraph}`;
+  if (location.hash === hash) showNotes(note.id, paragraph);
+  else location.hash = hash;
+}
+
+function showNotes(selectId = currentNoteId, paragraphIndex = null) {
   showView('notes');
   renderNoteDeckSelect();
   if (!sidebarInited) {
@@ -857,7 +984,11 @@ function showNotes() {
     sidebarInited = true;
   }
   renderSidebar();
-  renderNotes(currentNoteId);
+  renderNotes(selectId);
+  if (paragraphIndex !== null) {
+    focusNoteParagraph(paragraphIndex, pendingNoteAnchor);
+    pendingNoteAnchor = '';
+  }
 }
 
 function renderNotes(selectId) {
@@ -885,6 +1016,78 @@ function renderNoteEditor() {
   $('noteTitle').value = note.title;
   $('noteContent').value = note.content;
   $('noteFolder').value = note.folder || '';
+  inlineCardDraft = null;
+  $('inlineCardPreview').hidden = true;
+}
+
+function inlineLineAtCursor() {
+  const editor = $('noteContent');
+  const content = editor.value;
+  const cursor = editor.selectionStart ?? content.length;
+  const lineStart = cursor === 0 ? 0 : content.lastIndexOf('\n', cursor - 1) + 1;
+  const nextBreak = content.indexOf('\n', cursor);
+  const lineEnd = nextBreak === -1 ? content.length : nextBreak;
+  const line = content.slice(lineStart, lineEnd);
+  const parsed = parseInlineCard(line);
+  if (!parsed) return null;
+  return { ...parsed, line: line.trim(), paragraph: paragraphIndexAt(content, lineStart) };
+}
+
+function updateInlineCardPreview() {
+  inlineCardDraft = inlineLineAtCursor();
+  $('inlineCardPreview').hidden = !inlineCardDraft;
+  if (inlineCardDraft) $('inlineCardPreviewText').textContent = `${inlineCardDraft.question} → ${inlineCardDraft.answer}`;
+}
+
+function createInlineCard() {
+  const draft = inlineLineAtCursor();
+  if (!draft) return toast('Type Question :: Answer on the current line first.', 'error');
+  const deckId = $('noteDeck').value;
+  if (!deckId) return toast('Create a deck first.', 'error');
+  const note = state.notes.find((n) => n.id === currentNoteId);
+  const source = note ? { note_id: note.id, note_paragraph: draft.paragraph, note_anchor: draft.line } : {};
+  addCards(deckId, [{ type: 'qa', question: draft.question, answer: draft.answer, ...source }]);
+  inlineCardDraft = null;
+  $('inlineCardPreview').hidden = true;
+  const deck = state.decks.find((d) => d.id === deckId);
+  toast(`Card added to "${deck ? deck.name : 'deck'}".`);
+}
+
+function createClozeFromSelection() {
+  const editor = $('noteContent');
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  if (start === end) return toast('Highlight the text you want to turn into a cloze first.', 'error');
+  const deckId = $('noteDeck').value;
+  if (!deckId) return toast('Create a deck first.', 'error');
+  const note = state.notes.find((n) => n.id === currentNoteId);
+  if (!note) return;
+  const content = editor.value;
+  const raw = content.slice(start, end);
+  const answer = raw.trim();
+  if (!answer) return;
+  const leading = raw.match(/^\s*/)[0];
+  const trailing = raw.match(/\s*$/)[0];
+  const paragraph = paragraphIndexAt(content, start);
+  const lineStart = start === 0 ? 0 : content.lastIndexOf('\n', start - 1) + 1;
+  const nextBreak = content.indexOf('\n', end);
+  const block = raw.includes('\n') ? noteParagraphRange(content, paragraph) : { start: lineStart, end: nextBreak === -1 ? content.length : nextBreak };
+  const question = `${content.slice(block.start, start)}[...]${content.slice(end, block.end)}`.trim();
+  const newContent = `${content.slice(0, start)}${leading}[...]${trailing}${content.slice(end)}`;
+  editor.value = newContent;
+  updateNote(note.id, { content: newContent });
+  addCards(deckId, [{
+    type: 'cloze',
+    question,
+    answer,
+    note_id: note.id,
+    note_paragraph: paragraph,
+    note_anchor: answer,
+  }]);
+  editor.setSelectionRange(start + leading.length, start + leading.length + 5);
+  inlineCardDraft = null;
+  $('inlineCardPreview').hidden = true;
+  toast('Cloze card added and linked to this paragraph.');
 }
 
 function renderNoteDeckSelect() {
@@ -953,6 +1156,7 @@ function renderNoteGenerated() {
 }
 
 $('newNoteBtn').addEventListener('click', createNote);
+$('inlineCardBtn').addEventListener('click', createInlineCard);
 
 $('notesList').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-note]');
@@ -985,6 +1189,21 @@ $('noteTitle').addEventListener('input', () => {
 
 $('noteContent').addEventListener('input', () => {
   if (currentNoteId) updateNote(currentNoteId, { content: $('noteContent').value });
+  updateInlineCardPreview();
+});
+
+$('noteContent').addEventListener('click', updateInlineCardPreview);
+$('noteContent').addEventListener('select', updateInlineCardPreview);
+
+$('noteContent').addEventListener('keydown', (e) => {
+  if (!currentNoteId || !(e.metaKey || e.ctrlKey)) return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    createInlineCard();
+  } else if (e.key.toLowerCase() === 'e') {
+    e.preventDefault();
+    createClozeFromSelection();
+  }
 });
 
 $('noteDeleteBtn').addEventListener('click', () => {
@@ -1011,6 +1230,7 @@ $('noteManualForm').addEventListener('submit', (e) => {
     answer: $('noteCardA').value.trim(),
   };
   if (!card.question || !card.answer) return;
+  Object.assign(card, noteSourceForCard(card, state.notes.find((n) => n.id === currentNoteId)));
   addCards(deckId, [card]);
   $('noteCardQ').value = '';
   $('noteCardA').value = '';
@@ -1036,7 +1256,7 @@ $('noteAiBtn').addEventListener('click', async () => {
       if (!cards.length) throw err;
       toast(`AI unavailable (${err.message}) — generated ${cards.length} cards locally.`, 'error');
     }
-    noteGenerated = cards;
+    noteGenerated = cards.map((card) => ({ ...card, ...noteSourceForCard(card, note) }));
     noteGeneratedDeckId = $('noteDeck').value;
     renderNoteGenerated();
     if (cards.length) toast(`Generated ${cards.length} cards — review them below.`);
@@ -1065,7 +1285,7 @@ $('noteAddGeneratedBtn').addEventListener('click', () => {
   toast(`Added cards to "${deck ? deck.name : 'deck'}".`);
 });
 
-$('weakBtn').addEventListener('click', () => { location.hash = '#/review/weak'; });
+$('weakBtn').addEventListener('click', () => { location.hash = '#/review/weak/drill'; });
 
 $('quizForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1148,11 +1368,19 @@ $('newDeckForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('newDeckName').value.trim();
   if (!name) return;
-  createDeck(name);
+  createDeck(name, $('newDeckFolder').value);
   $('newDeckName').value = '';
+  $('newDeckFolder').value = '';
   $('newDeckForm').hidden = true;
   render();
   toast(`Deck "${name}" created.`);
+});
+
+$('deckFilters').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-deck-folder]');
+  if (!btn) return;
+  currentDeckFolder = btn.dataset.deckFolder;
+  renderDeckGrid();
 });
 
 $('deckGrid').addEventListener('click', (e) => {
@@ -1272,6 +1500,19 @@ $('cardList').addEventListener('click', (e) => {
   if (btn) deleteCard(btn.dataset.deleteCard);
 });
 
+$('deckFolder').addEventListener('change', () => {
+  const deckId = location.hash.replace(/^#\//, '').split('/')[1];
+  const deck = state.decks.find((d) => d.id === deckId);
+  if (!deck) return;
+  deck.folder = $('deckFolder').value.trim();
+  deck.updated_at = nowIso();
+  saveLocal();
+  scheduleSync();
+  renderDeckGrid();
+  renderDeck(deckId);
+  toast(deck.folder ? `Deck grouped under "${deck.folder}".` : 'Deck removed from its folder.');
+});
+
 $('viewDeck').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-export]');
   if (!btn) return;
@@ -1283,6 +1524,13 @@ $('deleteDeckBtn').addEventListener('click', () => {
   const deckId = location.hash.replace(/^#\//, '').split('/')[1];
   const deck = state.decks.find((d) => d.id === deckId);
   if (deck && confirm(`Delete deck "${deck.name}" and all its cards?`)) deleteDeck(deckId);
+});
+
+$('reviewNoteBtn').addEventListener('click', () => openNoteSource(currentReviewCard()));
+$('quizNoteBtn').addEventListener('click', () => {
+  if (!quiz || quiz.done) return;
+  const item = quiz.items[quiz.idx];
+  if (item) openNoteSource(state.cards.find((card) => card.id === item.cardId));
 });
 
 $('reviewOptions').addEventListener('click', (e) => {
