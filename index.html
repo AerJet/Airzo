@@ -7,30 +7,34 @@
   <link rel="stylesheet" href="welcome.css">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#a3e635">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=Plus+Jakarta+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-  <meta property="og:image" content="https://bolt.new/static/og_default.png">
+  <link rel="preconnect" href="https://googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <meta property="og:title" content="Airzo — Studying. Now Automatic.">
+  <meta property="og:description" content="Convert class notes, PDFs, and videos into tactile active-recall flashcards and quizzes. Open source, zero paywalls.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://bolt.new/static/og_default.png">
 </head>
 <body>
+  <!-- Scroll Progress Bar -->
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
 
-  <header class="navbar">
+  <!-- Ambient Radial Glow -->
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <header class="navbar" id="navbar">
     <div class="container nav-content">
       <a href="index.html" class="logo">
         <span class="logo-mark">A</span>
         <span>Airzo</span>
       </a>
-
       <nav class="nav-links">
         <a href="#how">How it works</a>
+        <a href="#v14">v1.4 Studio</a>
         <a href="#compare">Why switch</a>
         <a href="rd.html">Roadmap</a>
         <a href="about.html">About</a>
-        <a href="https://github.com/AerJet/Airzo" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com" target="_blank" rel="noopener">GitHub</a>
       </nav>
-
       <div class="nav-actions">
         <a href="auth.html" class="btn btn-ghost" id="loginBtn">Log in</a>
         <a href="auth.html?mode=signup" class="btn btn-primary" id="getStartedBtn">Start free →</a>
@@ -42,72 +46,87 @@
     <!-- Hero -->
     <section class="hero">
       <div class="container hero-grid">
-        <div class="hero-copy reveal">
-          <div class="pill">
+        <div class="hero-copy">
+          <div class="pill hero-stagger" style="--stagger: 0;">
             <span class="pulse-dot"></span>
-            <span>OPEN SOURCE · ZERO PAYWALLS</span>
+            <span>v1.4 LIVE · OPEN SOURCE · ZERO PAYWALLS</span>
           </div>
 
-          <h1>Studying,<br>now <span class="marker-highlight">automatic.</span></h1>
+          <h1 class="hero-stagger" style="--stagger: 1;">
+            Studying,<br>now <span class="marker-highlight" id="markerHighlight">automatic.</span>
+          </h1>
 
-          <p class="lead">
+          <p class="lead hero-stagger" style="--stagger: 2;">
             Drop in messy lecture notes, PDFs, or YouTube links. Airzo turns them into fast, tactile active-recall decks in seconds—without daily card limits or bloated menus.
           </p>
 
-          <div class="cta-row">
-            <a href="auth.html?mode=signup" class="btn btn-primary btn-lg" id="heroStartBtn">Open Airzo Free</a>
+          <div class="cta-row hero-stagger" style="--stagger: 3;">
+            <a href="auth.html?mode=signup" class="btn btn-primary btn-lg magnetic" id="heroStartBtn">Open Airzo Free</a>
             <a href="https://github.com" target="_blank" rel="noopener" class="btn btn-secondary btn-lg">
               Source Code
             </a>
           </div>
 
-          <div class="meta-strip">
-            <span>PDF & YouTube import</span>
+          <div class="meta-strip hero-stagger" style="--stagger: 4;">
+            <span>PDF &amp; YouTube import</span>
             <span>·</span>
-            <span>No credit card</span>
+            <span>Offline PWA</span>
             <span>·</span>
             <span>Self-hostable</span>
           </div>
         </div>
 
-        <!-- Tactile Interactive Deck -->
-        <div class="hero-stage reveal" style="--delay: 0.1s;">
-          <div class="deck-card" id="deckCard">
-            <div class="deck-top">
-              <span class="file-chip">📄 Bio_Lecture_04.pdf</span>
-              <span class="streak-chip" id="streakChip">🔥 12 streak</span>
-            </div>
-
-            <div class="question-area">
-              <div class="q-label">CLOZE RECALL · PRESS 1–3 OR CLICK</div>
-              <p class="q-text" id="questionText">
-                The <span class="cloze-blank" id="clozeSlot">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</span> pumps protons across the inner mitochondrial membrane to generate ATP.
-              </p>
-            </div>
-
-            <div class="options-stack" id="optionsStack">
-              <button class="choice-btn" data-key="1" data-correct="false">
-                <kbd>1</kbd>
-                <span>RNA Polymerase</span>
-              </button>
-              <button class="choice-btn" data-key="2" data-correct="true">
-                <kbd>2</kbd>
-                <span>ATP Synthase</span>
-              </button>
-              <button class="choice-btn" data-key="3" data-correct="false">
-                <kbd>3</kbd>
-                <span>Helicase</span>
-              </button>
-            </div>
-
-            <div class="deck-footer">
-              <span class="status-msg" id="statusMsg">Waiting for answer…</span>
-              <button class="next-btn" id="nextCardBtn" hidden>Next card ↵</button>
+        <!-- 3D Tilt Tactile Interactive Deck -->
+        <div class="hero-stage hero-stagger" style="--stagger: 2;">
+          <div class="deck-card-wrapper" id="tiltWrapper">
+            <div class="deck-backplate" aria-hidden="true"></div>
+            <div class="deck-card" id="deckCard">
+              <div class="deck-top">
+                <span class="file-chip">📄 Bio_Lecture_04.pdf</span>
+                <span class="streak-chip" id="streakChip">🔥 12 streak</span>
+              </div>
+              <div class="question-area">
+                <div class="q-label">CLOZE RECALL · PRESS 1–3 OR CLICK</div>
+                <p class="q-text" id="questionText">
+                  The <span class="cloze-blank" id="clozeSlot">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</span> pumps protons across the inner mitochondrial membrane to generate ATP.
+                </p>
+              </div>
+              <div class="options-stack" id="optionsStack"></div>
+              <div class="deck-footer">
+                <span class="status-msg" id="statusMsg">Waiting for answer…</span>
+                <button class="next-btn" id="nextCardBtn" hidden>Next card ↵</button>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
+
+    <!-- Infinite Marquee Ticker -->
+    <div class="marquee-band" aria-hidden="true">
+      <div class="marquee-track">
+        <span>⚡ INSTANT PDF &amp; YOUTUBE INGEST</span>
+        <span>✦</span>
+        <span>🧠 SPACED REPETITION ENGINE</span>
+        <span>✦</span>
+        <span>⌨️ 100% KEYBOARD FLOW STATE</span>
+        <span>✦</span>
+        <span>📄 PAST PAPER STUDIO &amp; AI MARKING</span>
+        <span>✦</span>
+        <span>🔌 LOCAL-FIRST &amp; OFFLINE PWA</span>
+        <span>✦</span>
+        <span>⚡ INSTANT PDF &amp; YOUTUBE INGEST</span>
+        <span>✦</span>
+        <span>🧠 SPACED REPETITION ENGINE</span>
+        <span>✦</span>
+        <span>⌨️ 100% KEYBOARD FLOW STATE</span>
+        <span>✦</span>
+        <span>📄 PAST PAPER STUDIO &amp; AI MARKING</span>
+        <span>✦</span>
+        <span>🔌 LOCAL-FIRST &amp; OFFLINE PWA</span>
+        <span>✦</span>
+      </div>
+    </div>
 
     <!-- Bento Grid -->
     <section id="how" class="bento-section">
@@ -116,9 +135,8 @@
           <span class="eyebrow">BUILT FOR SPEED</span>
           <h2>Less formatting. More remembering.</h2>
         </div>
-
         <div class="bento-grid">
-          <article class="bento-card bento-wide reveal">
+          <article class="bento-card bento-wide spotlight-card reveal">
             <div class="bento-tag">01 · INSTANT INGEST</div>
             <h3>Paste anything. Get a deck in 3 seconds.</h3>
             <p>Lecture slides, 80-page PDFs, raw markdown, or recorded lectures. Airzo pulls out definitions, formulas, and cause-and-effect chains automatically.</p>
@@ -129,24 +147,135 @@
               <span>Raw Notes</span>
             </div>
           </article>
-
-          <article class="bento-card reveal" style="--delay: 0.08s;">
+          <article class="bento-card spotlight-card reveal" style="--delay: 0.08s;">
             <div class="bento-tag">02 · KEYBOARD FIRST</div>
             <h3>Built for flow state.</h3>
             <p>Fly through 100 cards without touching your mouse. Number keys answer, Enter advances, and spaced repetition schedules the rest.</p>
           </article>
-
-          <article class="bento-card reveal" style="--delay: 0.12s;">
+          <article class="bento-card spotlight-card reveal" style="--delay: 0.14s;">
             <div class="bento-tag">03 · LIGHTWEIGHT</div>
             <h3>Zero bloat.</h3>
             <p>Loads in milliseconds. No bloated social feeds, no distracting popups, and no sluggish animations getting in your way.</p>
           </article>
-
-          <article class="bento-card bento-wide dark-card reveal" style="--delay: 0.16s;">
+          <article class="bento-card bento-wide dark-card spotlight-card reveal" style="--delay: 0.2s;">
             <div class="bento-tag">04 · OPEN SOURCE</div>
             <h3>Your notes belong to you.</h3>
             <p>Export your decks anytime as clean JSON or Markdown. Inspect every line of code on GitHub or run Airzo locally on your own machine.</p>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- v1.4 Interactive Studio -->
+    <section id="v14" class="studio-section">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow">NEW IN V1.4</span>
+          <h2>More than flashcards. A complete study desk.</h2>
+        </div>
+
+        <div class="studio-tabs reveal" role="tablist">
+          <button class="studio-tab active" data-tab="study-home" role="tab" aria-selected="true">⚡ Study Home</button>
+          <button class="studio-tab" data-tab="paper-studio" role="tab" aria-selected="false">📝 Paper Studio</button>
+          <button class="studio-tab" data-tab="cram-mode" role="tab" aria-selected="false">⏱ 48h Cram &amp; Planner</button>
+        </div>
+
+        <!-- Tab 1: Study Home -->
+        <div class="studio-panel reveal" id="panel-study-home">
+          <div class="studio-grid">
+            <div class="studio-copy">
+              <div class="bento-tag">STUDY HOME · LOCAL-FIRST</div>
+              <h3>Match your session to your energy.</h3>
+              <p>Pick up right where you left off with pinned decks, due-card shortcuts, and offline pack saving. Switch your energy level to adapt session pacing automatically.</p>
+              <ul class="studio-checklist">
+                <li>Energy-based focus sessions &amp; voice start</li>
+                <li>Pinned decks, notes, and web clipper sources</li>
+                <li>Subject mastery &amp; claimable weekly XP</li>
+              </ul>
+            </div>
+            <div class="studio-mockup">
+              <div class="mockup-bar">
+                <span class="file-chip">⚡ Energy Check-In</span>
+                <span class="streak-chip">Offline Pack Ready</span>
+              </div>
+              <div class="energy-selector" id="energySelector">
+                <button class="energy-btn" data-plan="10-min quick review · 12 due cards">🔋 Low</button>
+                <button class="energy-btn active" data-plan="25-min Pomodoro · 30 due cards">⚡ Steady</button>
+                <button class="energy-btn" data-plan="50-min deep cram · 65 due cards">🔥 Peak</button>
+              </div>
+              <div class="energy-output">
+                <div class="q-label">RECOMMENDED SESSION</div>
+                <p class="energy-plan" id="energyPlan">25-min Pomodoro · 30 due cards</p>
+                <div class="pinned-row">
+                  <span>📌 Bio_Lecture_04</span>
+                  <span>📌 CS101_Trees</span>
+                  <span>📌 Organic_Chem</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Paper Studio -->
+        <div class="studio-panel reveal" id="panel-paper-studio" hidden>
+          <div class="studio-grid">
+            <div class="studio-copy">
+              <div class="bento-tag">PAPER STUDIO · EXAM PREP</div>
+              <h3>Annotate past papers and turn mistakes into cards.</h3>
+              <p>Practice under real exam conditions with timed past-paper runs, text-based PDF annotation, and human-reviewed AI marking that converts weak spots into revision cards.</p>
+              <ul class="studio-checklist">
+                <li>Timed past-paper practice &amp; attempt history</li>
+                <li>AI-suggested marks with explicit human review</li>
+                <li>One-click revision card creation from missed questions</li>
+              </ul>
+            </div>
+            <div class="studio-mockup">
+              <div class="mockup-bar">
+                <span class="file-chip">📄 2025_Bio_Paper2.pdf</span>
+                <span class="streak-chip">⏱ 44:12 left</span>
+              </div>
+              <div class="paper-excerpt">
+                <p class="q-label">Q4(b) · [3 MARKS]</p>
+                <p class="paper-q">Explain why cyanide stops ATP synthesis in mitochondria.</p>
+                <div class="paper-answer">
+                  "Cyanide inhibits cytochrome c oxidase, stopping electron transport and preventing the proton gradient from forming."
+                </div>
+              </div>
+              <div class="paper-footer">
+                <span class="mark-pill">AI Suggestion: 3/3 marks</span>
+                <button class="next-btn" id="convertCardBtn">+ Make Card</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Cram & Planner -->
+        <div class="studio-panel reveal" id="panel-cram-mode" hidden>
+          <div class="studio-grid">
+            <div class="studio-copy">
+              <div class="bento-tag">TRACKER &amp; CALENDAR</div>
+              <h3>Auto-paced daily targets and 48-hour cram mode.</h3>
+              <p>Pin multiple decks to an exam date and let Airzo calculate your daily card target—or launch Cram Mode to drill everything without messing up your spaced-repetition schedule.</p>
+              <ul class="studio-checklist">
+                <li>Student, Personal &amp; Company workspaces</li>
+                <li>48-hour cram mode that preserves due dates</li>
+                <li>Month calendar with .ics export &amp; alerts</li>
+              </ul>
+            </div>
+            <div class="studio-mockup">
+              <div class="mockup-bar">
+                <span class="file-chip">🎯 Finals_Bio_Exam</span>
+                <span class="streak-chip">48h Cram Active</span>
+              </div>
+              <div class="paper-excerpt">
+                <p class="q-label">AUTO-PACED TARGET</p>
+                <p class="paper-q">42 cards / day · 94% mastery</p>
+                <div class="progress-bar-wrap">
+                  <div class="progress-bar-fill"></div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -158,32 +287,27 @@
           <span class="eyebrow">THE DIFFERENCE</span>
           <h2>Everything good about Gizmo, minus the paywall.</h2>
         </div>
-
         <div class="compare-box reveal">
           <div class="compare-row compare-header">
             <div></div>
             <div class="airzo-col">Airzo</div>
             <div>Other study apps</div>
           </div>
-
           <div class="compare-row">
             <div class="row-label">Daily AI card generations</div>
             <div class="airzo-col">No daily cap</div>
             <div class="muted-col">Capped on free plan</div>
           </div>
-
           <div class="compare-row">
             <div class="row-label">PDF &amp; video imports</div>
             <div class="airzo-col">Included free</div>
             <div class="muted-col">Locked behind Pro</div>
           </div>
-
           <div class="compare-row">
             <div class="row-label">Deck export &amp; ownership</div>
             <div class="airzo-col">Full Markdown / JSON</div>
             <div class="muted-col">Walled garden</div>
           </div>
-
           <div class="compare-row">
             <div class="row-label">Codebase</div>
             <div class="airzo-col">100% Open Source</div>
@@ -199,7 +323,7 @@
         <div class="cta-slab">
           <h2>Stop rereading your notes.</h2>
           <p>Start studying in 10 seconds. Free forever.</p>
-          <a href="auth.html?mode=signup" class="btn btn-primary btn-lg" id="bottomStartBtn">Launch Airzo →</a>
+          <a href="auth.html?mode=signup" class="btn btn-primary btn-lg magnetic" id="bottomStartBtn">Launch Airzo →</a>
         </div>
       </div>
     </section>
@@ -213,11 +337,11 @@
           <span>Airzo</span>
         </a>
         <span class="footer-divider">/</span>
-        <span class="footer-note">Built for Students.</span>
+        <span class="footer-note">Built by a student, for students.</span>
       </div>
-
       <nav class="footer-menu" aria-label="Footer navigation">
         <a href="#how">How it works</a>
+        <a href="#v14">v1.4 Studio</a>
         <a href="#compare">Why switch</a>
         <a href="rd.html">Roadmap</a>
         <a href="about.html">About</a>
@@ -230,3 +354,4 @@
   <script src="welcome.js"></script>
 </body>
 </html>
+
