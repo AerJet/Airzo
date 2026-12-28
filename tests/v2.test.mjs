@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {
   badgesForState,
   dateKey,
+  daysUntilDate,
   periodChallengesForState,
 } from '../engine.js';
 import {
   decodeClip,
   encodeClip,
+  mergeV2Data,
   normalizeWebUrl,
   parsePaperQuestions,
 } from '../v2.js';
@@ -62,6 +64,25 @@ test('weekly and monthly challenges use period activity and focus logs', () => {
   assert.equal(byTitle['Review machine'].earned, true);
   assert.ok(challenges.some((challenge) => challenge.id === 'week-2026-01-26-consistency'));
   assert.ok(challenges.some((challenge) => challenge.id === 'month-2026-01-momentum'));
+});
+
+test('v2 remote documents merge with normalized local-first defaults', () => {
+  const merged = mergeV2Data(
+    { bookmarks: [{ id: 'old' }], profile: { name: 'Local', theme: 'ocean' }, updated_at: '2026-01-01T00:00:00Z' },
+    { bookmarks: [], paperAttempts: [{ id: 'remote' }], profile: { name: 'Remote' }, updated_at: '2026-01-02T00:00:00Z' },
+  );
+  assert.deepEqual(merged.bookmarks, []);
+  assert.equal(merged.paperAttempts.length, 1);
+  assert.equal(merged.profile.name, 'Remote');
+  assert.equal(merged.profile.theme, 'ocean');
+  assert.equal(merged.updated_at, '2026-01-02T00:00:00Z');
+  assert.deepEqual(merged.restDays, []);
+});
+
+test('date helpers preserve day boundaries and invalid-date handling', () => {
+  const now = new Date(2026, 0, 10, 12).getTime();
+  assert.equal(daysUntilDate(new Date(2026, 0, 12, 12), now), 2);
+  assert.equal(daysUntilDate('not-a-date', now), null);
 });
 
 test('permanent badge API stays compatible while periodic badges are opt-in', () => {

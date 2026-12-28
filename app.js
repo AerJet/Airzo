@@ -555,6 +555,7 @@ function showView(name) {
   const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus', progress: 'viewProgress', notes: 'viewNotes', tracker: 'viewTracker', calendar: 'viewCalendar', papers: 'viewPapers', profile: 'viewProfile' };
   for (const [key, id] of Object.entries(views)) {
     const el = $(id);
+    if (!el) continue;
     el.hidden = key !== name;
     if (key === name) {
       el.classList.remove('view-enter');
@@ -836,6 +837,7 @@ function route() {
 let focusSession = null;
 let audioCtx = null;
 let focusStatsSyncTimer = null;
+let focusLogSyncTimer = null;
 
 function ensureAudio() {
   try {
@@ -902,9 +904,51 @@ function renderFocusStats() {
     <span class="file-chip">✅ ${stats.sessions} session${stats.sessions === 1 ? '' : 's'}</span>`;
 }
 
+async function pullFocusLog() {
+  if (!state.session?.user?.id) return;
+  try {
+    const { data: row, error } = await supabase.from('airzo_v2_state')
+      .select('payload,updated_at')
+      .eq('document_key', 'focusLog')
+      .maybeSingle();
+    if (error || !row || !Array.isArray(row.payload)) return;
+    const remoteTime = Date.parse(row.updated_at || '') || 0;
+    const localTime = Number(localStorage.getItem('airzo.focusLogUpdatedAt') || 0);
+    if (remoteTime <= localTime) return;
+    const entries = new Map();
+    for (const entry of [...state.focusLog, ...row.payload]) {
+      if (!entry || typeof entry !== 'object') continue;
+      entries.set(`${entry.at || ''}:${Number(entry.minutes) || 0}:${entry.deckId || ''}`, entry);
+    }
+    state.focusLog = [...entries.values()]
+      .sort((a, b) => Date.parse(a.at || '') - Date.parse(b.at || ''))
+      .slice(-500);
+    localStorage.setItem(LS_FOCUS_LOG, JSON.stringify(state.focusLog));
+    localStorage.setItem('airzo.focusLogUpdatedAt', String(remoteTime));
+  } catch {}
+}
+
+function scheduleFocusLogSync() {
+  if (!state.session?.user?.id) return;
+  const userId = state.session.user.id;
+  clearTimeout(focusLogSyncTimer);
+  focusLogSyncTimer = setTimeout(() => {
+    const updatedAt = nowIso();
+    supabase.from('airzo_v2_state').upsert({
+      user_id: userId,
+      document_key: 'focusLog',
+      payload: state.focusLog,
+      updated_at: updatedAt,
+    }, { onConflict: 'user_id,document_key' }).then(({ error }) => {
+      if (!error) localStorage.setItem('airzo.focusLogUpdatedAt', String(Date.parse(updatedAt) || Date.now()));
+    }).catch(() => {});
+  }, 1200);
+}
+
 function saveFocusStats() {
   localStorage.setItem('airzo.focusStats', JSON.stringify(state.focusStats));
   localStorage.setItem(LS_FOCUS_LOG, JSON.stringify(state.focusLog));
+  scheduleFocusLogSync();
   renderFocusStats();
   syncGamification();
   if (!state.session) return;
@@ -2630,9 +2674,13 @@ async function initApp() {
   state.activity = activity;
   localStorage.setItem('airzo.activity', JSON.stringify(activity));
   loadLocal();
-  if (session) await pullMerge();
+  if (session) {
+    await pullMerge();
+    await pullFocusLog();
+  }
   ensureWorkspace();
   v2?.loadSession();
+  if (session) await v2?.loadRemote?.();
   v2?.handleClip();
   syncGamification({ announce: false });
   route();

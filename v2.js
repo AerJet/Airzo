@@ -9,6 +9,7 @@ const DEFAULT_DATA = {
   claims: {},
   restDays: [],
   lastStudy: null,
+  updated_at: null,
 };
 
 function readData() {
@@ -80,6 +81,18 @@ export function normalizeWebUrl(value) {
   }
 }
 
+export function mergeV2Data(local = {}, remote = {}) {
+  const merged = { ...local, ...remote };
+  merged.bookmarks = Array.isArray(merged.bookmarks) ? merged.bookmarks : [];
+  merged.paperAttempts = Array.isArray(merged.paperAttempts) ? merged.paperAttempts : [];
+  merged.restDays = Array.isArray(merged.restDays) ? merged.restDays : [];
+  merged.annotations = merged.annotations && typeof merged.annotations === 'object' ? merged.annotations : {};
+  merged.claims = merged.claims && typeof merged.claims === 'object' ? merged.claims : {};
+  merged.profile = { ...DEFAULT_DATA.profile, ...(local.profile || {}), ...(remote.profile || {}) };
+  merged.updated_at = remote.updated_at || local.updated_at || null;
+  return merged;
+}
+
 export function initV2(ctx) {
   const { state, $, esc, toast, saveLocal, scheduleSync, showView, startReview, startFocusSession, callFunction, extractPdfText, addXp, logActivity, syncGamification, renderXp, currentBadges, wsDecks, wsNotes, wsCards, wsTracker, createDeck, addCards, supabase } = ctx;
   const data = readData();
@@ -94,14 +107,66 @@ export function initV2(ctx) {
   let markingResults = [];
   let markingReviewed = false;
   let loadedProfileUser = null;
+  let remoteSyncTimer = null;
 
-  state.bookmarks = data.bookmarks;
-  state.paperAttempts = data.paperAttempts;
-  state.pdfAnnotations = data.annotations;
-  state.profile = data.profile;
-  state.challengeClaims = data.claims;
-  state.restDays = data.restDays;
-  state.lastStudy = data.lastStudy;
+  function applyData(next) {
+    Object.assign(data, next);
+    state.bookmarks = data.bookmarks;
+    state.paperAttempts = data.paperAttempts;
+    state.pdfAnnotations = data.annotations;
+    state.profile = data.profile;
+    state.challengeClaims = data.claims;
+    state.restDays = data.restDays;
+    state.lastStudy = data.lastStudy;
+  }
+
+  applyData(data);
+
+  async function syncRemote() {
+    if (!state.session?.user?.id) return;
+    try {
+      data.updated_at = data.updated_at || nowIso();
+      localStorage.setItem(V2_KEY, JSON.stringify(data));
+      const { error } = await supabase.from('airzo_v2_state').upsert({
+        user_id: state.session.user.id,
+        document_key: 'v2',
+        payload: data,
+        updated_at: data.updated_at,
+      }, { onConflict: 'user_id,document_key' });
+      if (error) throw error;
+    } catch {}
+  }
+
+  function scheduleRemoteSync() {
+    if (!state.session?.user?.id) return;
+    clearTimeout(remoteSyncTimer);
+    remoteSyncTimer = setTimeout(() => { syncRemote().catch(() => {}); }, 1200);
+  }
+
+  async function loadRemote() {
+    if (!state.session?.user?.id) return;
+    try {
+      const { data: row, error } = await supabase.from('airzo_v2_state')
+        .select('payload,updated_at')
+        .eq('document_key', 'v2')
+        .maybeSingle();
+      if (error) return;
+      if (!row?.payload || typeof row.payload !== 'object' || Array.isArray(row.payload)) {
+        scheduleRemoteSync();
+        return;
+      }
+      const localTime = Date.parse(data.updated_at || '') || 0;
+      const remoteTime = Date.parse(row.updated_at || '') || 0;
+      if (remoteTime && remoteTime <= localTime) {
+        if (localTime > remoteTime) scheduleRemoteSync();
+        return;
+      }
+      const remote = { ...row.payload, updated_at: row.updated_at || row.payload.updated_at };
+      applyData(mergeV2Data(data, remote));
+      localStorage.setItem(V2_KEY, JSON.stringify(data));
+      applyTheme();
+    } catch {}
+  }
 
   function persist() {
     data.bookmarks = state.bookmarks;
@@ -111,8 +176,10 @@ export function initV2(ctx) {
     data.claims = state.challengeClaims;
     data.restDays = state.restDays;
     data.lastStudy = state.lastStudy;
+    data.updated_at = nowIso();
     localStorage.setItem(V2_KEY, JSON.stringify(data));
     saveLocal();
+    scheduleRemoteSync();
   }
 
   function challenges() {
@@ -186,7 +253,9 @@ export function initV2(ctx) {
   function trackStudy(type, id, label) {
     state.lastStudy = { type, id: id || '', label };
     data.lastStudy = state.lastStudy;
+    data.updated_at = nowIso();
     localStorage.setItem(V2_KEY, JSON.stringify(data));
+    scheduleRemoteSync();
   }
 
   function startRecommended() {
@@ -211,8 +280,6 @@ export function initV2(ctx) {
     if (history) history.innerHTML = attempts.length
       ? attempts.slice(0, 10).map((attempt) => `<div class="annotation-note"><strong>${esc(attempt.title || 'Paper attempt')}</strong><p class="muted">${esc(attempt.type === 'marking' ? 'Reviewed AI marking' : 'Past paper')} · ${new Date(attempt.date).toLocaleDateString()}</p><span class="type-badge">${Number(attempt.score) || 0} / ${Number(attempt.max) || 0}</span></div>`).join('')
       : '<p class="muted">Save a graded paper attempt to see it here.</p>';
-    const deckSelect = $('paperDeckSelect');
-    if (deckSelect) deckSelect.innerHTML = wsDecks().map((deck) => `<option value="${deck.id}">${esc(deck.name)}</option>`).join('');
   }
 
   function renderProfile() {
@@ -894,5 +961,5 @@ export function initV2(ctx) {
   on('shareProfileBtn', 'click', shareProfile);
 
   applyTheme();
-  return { route, renderHome, renderPapers, renderProfile, loadSession, handleClip, renderChallenges: renderProfileChallenges };
+  return { route, renderHome, renderPapers, renderProfile, loadSession, loadRemote, handleClip, renderChallenges: renderProfileChallenges };
 }
