@@ -2686,7 +2686,17 @@ async function initApp() {
   route();
   setInterval(checkReminders, 20000);
   checkReminders();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // Reload once when an updated worker replaces an existing one, so stale cached UI never sticks.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 }
 
 v2 = initV2({
