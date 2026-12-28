@@ -7,14 +7,14 @@
   <link rel="stylesheet" href="welcome.css">
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=Plus+Jakarta+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
   <style>
-    .app-main { max-width: 1280px; padding: 40px 28px 64px; }
+    .app-main { padding: 36px 0 64px; }
 
-    .view-enter { animation: viewIn 0.25s ease both; }
-    @keyframes viewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-    .deck-grid .deck-card { animation: cardIn 0.3s ease both; }
-    @keyframes cardIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-    .btn { transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease, border-color 0.15s ease; }
-    .btn:hover { transform: translateY(-1px); }
+    .view-enter { animation: viewIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes viewIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .deck-grid .deck-card { animation: cardIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes cardIn { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+    .btn { transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; }
+    .btn:hover { transform: translateY(-2px); }
     @media (prefers-reduced-motion: reduce) {
       .view-enter, .deck-grid .deck-card { animation: none; }
       .btn:hover { transform: none; }
@@ -26,38 +26,49 @@
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 24px;
+      margin-bottom: 20px;
     }
 
-    .app-row h1 { font-size: clamp(1.6rem, 3vw, 2.1rem); letter-spacing: -0.035em; margin: 0; }
-    .app-row .btn { white-space: nowrap; }
+    .app-row h1 { font-size: clamp(1.6rem, 3vw, 2.2rem); letter-spacing: -0.03em; margin: 0; }
 
     .app-alert {
       display: none;
-      margin-bottom: 20px;
-      padding: 12px 16px;
+      margin-bottom: 18px;
+      padding: 10px 14px;
       border-radius: 10px;
-      border: 1px solid var(--border);
-      font-size: 0.88rem;
+      border: 1.5px solid var(--ink);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
     }
 
-    .app-alert.error { display: block; background: #fef3f2; border-color: #fecdca; color: #b42318; }
-    .app-alert.success { display: block; background: #ecfdf3; border-color: #abefc6; color: #05603a; }
+    .app-alert.error { display: block; background: #fee2e2; border-color: var(--red); color: #991b1b; }
+    .app-alert.success { display: block; background: var(--lime); }
 
-    .sync-status { font-size: 0.8rem; color: var(--ink-soft); white-space: nowrap; }
+    .sync-status {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--ink-soft);
+      white-space: nowrap;
+    }
 
-    .deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-bottom: 32px; }
-    .deck-card { display: flex; flex-direction: column; gap: 10px; padding: 22px; }
-    .deck-card h3 { margin: 0; font-size: 1.15rem; }
-    .deck-meta { font-size: 0.8rem; color: var(--ink-soft); }
-    .deck-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; }
-    .deck-actions .btn { padding: 8px 12px; font-size: 0.82rem; }
+    .deck-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 18px;
+      margin-bottom: 36px;
+    }
 
-    .ingest-card { margin-bottom: 32px; padding: 24px; }
+    .deck-card { display: flex; flex-direction: column; gap: 10px; }
+    .deck-card h3 { margin: 0; }
+    .deck-meta { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-soft); }
+    .deck-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+    .deck-actions .btn { padding: 7px 12px; font-size: 0.8rem; box-shadow: none; }
+
+    .ingest-card { margin-bottom: 36px; padding: 28px; }
     .ingest-card summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 12px; }
     .ingest-card summary::-webkit-details-marker { display: none; }
-    .ingest-summary-title { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; }
-    .ingest-summary-icon { margin-left: auto; font-size: 1.2rem; color: var(--ink-soft); transition: transform 0.2s ease; }
+    .ingest-summary-title { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; }
+    .ingest-summary-icon { margin-left: auto; font-family: var(--font-mono); font-size: 1.2rem; transition: transform 0.2s ease; }
     .ingest-card[open] .ingest-summary-icon { transform: rotate(45deg); }
     .ingest-card[open] summary { margin-bottom: 18px; }
     .ingest-card .app-row { margin-bottom: 18px; }
@@ -67,29 +78,33 @@
     .ingest-card textarea,
     .ingest-card input[type="text"],
     .ingest-card input:not([type]),
-    .ingest-card select,
-    .inline-form input,
-    .inline-form select {
+    .ingest-card select {
       width: 100%;
-      padding: 11px 13px;
+      padding: 13px 16px;
       border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #f9fafb;
+      border: 1.5px solid var(--ink);
+      background: var(--bg);
       font-family: var(--font-body);
-      font-size: 0.92rem;
+      font-size: 0.96rem;
       color: var(--ink);
-      margin-bottom: 12px;
-      outline: none;
+      margin-bottom: 14px;
     }
 
     .ingest-card textarea:focus,
     .ingest-card input:focus,
-    .ingest-card select:focus,
-    .inline-form input:focus,
-    .inline-form select:focus { border-color: #a5b4fc; background: var(--surface); box-shadow: 0 0 0 3px #eef2ff; }
+    .ingest-card select:focus { outline: none; box-shadow: 3px 3px 0 var(--ink); background: var(--surface); }
 
     .inline-form { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
-    .inline-form input, .inline-form select { flex: 1; min-width: 160px; margin-bottom: 0; }
+    .inline-form input, .inline-form select {
+      flex: 1;
+      min-width: 160px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1.5px solid var(--ink);
+      background: var(--bg);
+      font-family: var(--font-body);
+      font-size: 0.92rem;
+    }
 
     .generated-item, .card-row {
       display: flex;
@@ -97,108 +112,74 @@
       justify-content: space-between;
       gap: 12px;
       padding: 16px;
-      border: 1px solid var(--border);
+      border: 1.5px solid var(--border);
       border-radius: 12px;
       background: var(--surface);
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
 
     #generatedArea { margin-top: 24px; }
+
     .card-row .card-q { font-weight: 600; font-size: 0.94rem; }
     .card-row .card-a { color: var(--ink-soft); font-size: 0.88rem; margin-top: 4px; }
-    .card-row .card-meta { font-size: 0.74rem; color: var(--ink-soft); margin-top: 6px; }
+    .card-row .card-meta { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-soft); margin-top: 6px; }
 
     .type-badge {
-      display: inline-flex;
+      font-family: var(--font-mono);
       font-size: 0.68rem;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 3px 8px;
+      padding: 2px 8px;
       border-radius: 999px;
-      border: 1px solid #abefc6;
-      background: #ecfdf3;
-      color: #05603a;
+      border: 1.5px solid var(--ink);
+      background: var(--lime);
       white-space: nowrap;
     }
 
-    .type-badge.cloze { background: #eef2ff; border-color: #c7d2fe; color: var(--accent); }
+    .type-badge.cloze { background: #eef2ff; border-color: var(--accent); color: var(--accent); }
 
-    .icon-btn { border: none; background: transparent; cursor: pointer; font-size: 0.78rem; color: var(--ink-soft); font-weight: 600; padding: 5px 7px; border-radius: 7px; }
-    .icon-btn:hover { background: #f2f4f7; color: var(--ink); }
+    .icon-btn {
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--red);
+      font-weight: 700;
+      padding: 4px;
+    }
 
     .review-wrap { max-width: 640px; margin: 0 auto; }
     .focus-wrap { max-width: 720px; margin: 0 auto; }
-    .focus-card { text-align: center; padding: 56px 40px; }
-    .focus-card .deck-top { margin-bottom: 32px; }
-    .focus-card .btn { padding: 13px 24px; }
-    .focus-clock { font-family: var(--font-display); font-size: clamp(4rem, 10vw, 6rem); font-weight: 700; margin: 28px 0; letter-spacing: -0.04em; }
-    .focus-stats { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
+    .focus-card { text-align: center; padding: 72px 48px; }
+    .focus-card .deck-top { margin-bottom: 40px; }
+    .focus-card .btn { padding: 15px 28px; }
+    .focus-clock { font-family: var(--font-mono); font-size: clamp(5rem, 12vw, 7rem); font-weight: 700; margin: 36px 0; letter-spacing: -0.02em; }
+    .focus-stats { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
     .progress-wrap { max-width: 960px; margin: 0 auto; }
-
-    .notes-page { display: grid; grid-template-columns: 210px 290px minmax(0, 1fr); gap: 16px; align-items: start; }
-    .notes-page:not(.with-sidebar) { grid-template-columns: 290px minmax(0, 1fr); }
-    .notes-sidebar { position: sticky; top: 96px; max-height: calc(100vh - 120px); overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px 12px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04); }
-    .notes-sidebar.hidden { display: none; }
-    .notes-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px 18px; }
-    .notes-sidebar-head h2 { font-size: 1.05rem; letter-spacing: -0.02em; }
-    .notes-sidebar-close { color: var(--ink-soft); }
-    .sidebar-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin: 0 6px 8px; }
-    .folders-list { display: flex; flex-direction: column; gap: 3px; margin-bottom: 22px; }
-    .folder-item { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 9px 10px; border: 1px solid transparent; background: transparent; border-radius: 9px; cursor: pointer; font-size: 0.86rem; color: var(--ink-soft); text-align: left; }
-    .folder-item span { font-size: 0.72rem; color: var(--ink-soft); }
-    .folder-item.active, .folder-item:hover { background: #eef2ff; border-color: #e0e7ff; color: var(--accent); }
-    .folder-item.active span { color: var(--accent); }
-    .notes-sidebar-tip { margin: 20px 6px 0; padding-top: 16px; border-top: 1px solid var(--border); color: var(--ink-soft); font-size: 0.76rem; line-height: 1.5; }
-
-    .notes-browser { min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04); }
-    .notes-browser-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 20px 16px 14px; }
-    .notes-browser-head h1 { font-size: 1.45rem; letter-spacing: -0.035em; margin: 0; }
-    .notes-browser-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-    .notes-browser-actions .btn { padding: 8px 10px; font-size: 0.78rem; }
-    .notes-sidebar-toggle { color: var(--ink-soft); }
-    .note-search { display: flex; align-items: center; gap: 8px; margin: 0 14px 12px; padding: 0 11px; border: 1px solid var(--border); border-radius: 10px; background: #f9fafb; }
-    .note-search:focus-within { border-color: #a5b4fc; background: var(--surface); box-shadow: 0 0 0 3px #eef2ff; }
-    .note-search-icon { color: var(--ink-soft); font-size: 1rem; }
-    .note-search input { width: 100%; padding: 10px 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-family: var(--font-body); font-size: 0.84rem; }
-    .note-search input::placeholder { color: #98a2b3; }
-    .notes-list-meta { display: flex; justify-content: space-between; gap: 8px; padding: 0 16px 10px; color: var(--ink-soft); font-size: 0.72rem; }
-    .notes-list { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 10px; max-height: calc(100vh - 340px); overflow-y: auto; }
-    .note-item { width: 100%; text-align: left; padding: 11px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; cursor: pointer; display: flex; flex-direction: column; gap: 5px; color: var(--ink); }
-    .note-item:hover { background: #f9fafb; }
-    .note-item.active { background: #eef2ff; border-color: #e0e7ff; }
-    .note-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 0.88rem; }
-    .note-item-snippet { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 0.76rem; line-height: 1.45; color: var(--ink-soft); }
-    .note-item-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.68rem; color: #98a2b3; }
-    .notes-list-empty { padding: 24px 12px; text-align: center; color: var(--ink-soft); font-size: 0.82rem; }
-
-    .notes-main { min-width: 0; min-height: 560px; padding: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04); }
+    .notes-page { max-width: 1200px; margin: 0 auto; }
+    .notes-sidebar { position: fixed; top: 96px; left: 24px; bottom: 24px; width: 280px; overflow-y: auto; background: var(--surface); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 8px 8px 0 var(--ink); padding: 16px; z-index: 50; transition: transform 0.25s ease, opacity 0.25s ease; }
+    .notes-sidebar.hidden { transform: translateX(-120%); opacity: 0; pointer-events: none; }
+    .notes-page.with-sidebar .notes-main { margin-left: 320px; }
+    .sidebar-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 8px; }
+    .folders-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+    .folder-item { display: flex; justify-content: space-between; width: 100%; padding: 8px 10px; border: none; background: transparent; border-radius: 8px; cursor: pointer; font-size: 0.88rem; color: var(--ink); text-align: left; }
+    .folder-item.active, .folder-item:hover { background: var(--lime); }
+    .note-card-tools input { padding: 10px 12px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--bg); color: var(--ink); }
+    @media (max-width: 900px) {
+      .notes-page.with-sidebar .notes-main { margin-left: 0; }
+      .notes-sidebar { left: 12px; right: 12px; width: auto; }
+    }
+    .notes-list { display: flex; flex-direction: column; gap: 8px; }
+    .note-item { text-align: left; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); cursor: pointer; display: flex; flex-direction: column; gap: 4px; color: var(--ink); }
+    .note-item.active { border-color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+    .note-item-title { font-weight: 700; font-size: 0.92rem; }
+    .note-item-snippet { font-size: 0.8rem; color: var(--ink-soft); }
     .notes-editor { display: flex; flex-direction: column; gap: 14px; }
-    .note-editor-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-    .note-editor-head > div { flex: 1; min-width: 0; }
-    .note-title-input { width: 100%; padding: 3px 0 7px; border: 0; border-bottom: 1px solid transparent; outline: none; background: transparent; color: var(--ink); font-family: var(--font-display); font-size: 1.45rem; font-weight: 700; letter-spacing: -0.03em; }
-    .note-title-input:focus { border-bottom-color: #a5b4fc; }
-    .note-title-input::placeholder { color: #98a2b3; }
-    .note-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; color: var(--ink-soft); font-size: 0.72rem; }
-    .note-folder-badge { padding: 3px 8px; border-radius: 999px; background: #f2f4f7; color: var(--ink-soft); }
-    .note-delete { flex-shrink: 0; color: var(--red); }
-    #noteContent { width: 100%; min-height: 290px; padding: 12px 0; border: 0; outline: none; background: transparent; color: var(--ink); font-family: var(--font-body); font-size: 0.96rem; line-height: 1.75; resize: vertical; }
-    #noteContent::placeholder { color: #98a2b3; }
-    .note-editor-footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--border); color: var(--ink-soft); font-size: 0.72rem; }
-    .note-card-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: #f9fafb; }
-    .note-tools-title { grid-column: 1 / -1; margin: 0 0 2px; font-size: 0.86rem; }
-    .note-tools-title span { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 0.74rem; font-weight: 400; }
-    .note-card-tools input, .note-card-tools select { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 9px; outline: none; background: var(--surface); color: var(--ink); font-family: var(--font-body); font-size: 0.8rem; }
-    .note-card-tools input:focus, .note-card-tools select:focus { border-color: #a5b4fc; box-shadow: 0 0 0 3px #eef2ff; }
-    .note-card-tools .btn { padding: 9px 10px; font-size: 0.78rem; }
-    #noteManualForm { padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: #f9fafb; }
-    #noteManualForm .inline-form { margin-bottom: 0; }
-    #noteGeneratedArea { padding: 16px; border: 1px solid var(--border); border-radius: 12px; }
-    #noteGeneratedArea h4 { margin-bottom: 12px; }
-    .notes-empty { min-height: 460px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: var(--ink-soft); }
-    .notes-empty h2 { color: var(--ink); font-size: 1.25rem; }
-    .notes-empty p { max-width: 300px; font-size: 0.88rem; }
-
+    .note-title-input { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; padding: 12px 14px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--bg); color: var(--ink); }
+    #noteContent { width: 100%; padding: 14px 16px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 0.96rem; line-height: 1.7; min-height: 65vh; resize: vertical; }
+    .note-card-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .note-card-tools select { padding: 10px 12px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--bg); color: var(--ink); }
     .heatmap { display: grid; grid-template-rows: repeat(7, 20px); grid-auto-flow: column; gap: 4px; margin-top: 14px; overflow-x: auto; }
     .heat-cell { width: 20px; height: 20px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); }
     .streak-cta { font-weight: 600; color: var(--accent); }
@@ -207,55 +188,24 @@
     .heat-cell.l3 { background: #a3e635; }
     .heat-cell.l4 { background: #65a30d; border-color: #65a30d; }
     .heat-cell.future { background: transparent; border-color: transparent; }
-    #activityCard { margin-top: 0; }
-    #cmdOverlay { position: fixed; inset: 0; background: rgba(16, 24, 40, 0.35); display: flex; justify-content: center; padding: 12vh 16px 16px; z-index: 100; }
-    #cmdBox { width: 100%; max-width: 520px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 18px 50px rgba(16, 24, 40, 0.16); padding: 16px; height: fit-content; }
-    #cmdInput { width: 100%; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.94rem; background: #f9fafb; color: var(--ink); outline: none; }
-    #cmdInput:focus { border-color: #a5b4fc; box-shadow: 0 0 0 3px #eef2ff; }
+    #activityCard { margin-top: 36px; }
+    #cmdOverlay { position: fixed; inset: 0; background: rgba(17, 24, 39, 0.4); display: flex; justify-content: center; padding: 12vh 16px 16px; z-index: 100; }
+    #cmdBox { width: 100%; max-width: 520px; background: var(--surface); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 8px 8px 0 var(--ink); padding: 16px; height: fit-content; }
+    #cmdInput { width: 100%; padding: 12px 14px; border: 1.5px solid var(--ink); border-radius: 10px; font-size: 1rem; background: var(--bg); color: var(--ink); }
     #cmdList { list-style: none; margin: 12px 0 0; padding: 0; max-height: 320px; overflow-y: auto; }
-    #cmdList li { padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; }
-    #cmdList li.active, #cmdList li:hover { background: #eef2ff; color: var(--accent); }
+    #cmdList li { padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 0.94rem; }
+    #cmdList li.active, #cmdList li:hover { background: var(--lime); }
     #focusForm { flex-direction: column; align-items: stretch; gap: 14px; }
-    #focusForm input { flex: none; width: 100%; padding: 13px 15px; font-size: 1rem; text-align: center; }
-    #focusForm .btn { padding: 13px; font-size: 0.96rem; }
+    #focusForm input { flex: none; width: 100%; padding: 14px 16px; font-size: 1rem; text-align: center; }
+    #focusForm .btn { padding: 14px; font-size: 1rem; }
     #focusTimer .app-row { gap: 16px; }
     #focusTimer .app-row .btn { flex: 1; }
+
     .review-done { text-align: center; padding: 48px 24px; }
     .review-done h2 { font-size: 2rem; margin-bottom: 12px; }
+
     .muted { color: var(--ink-soft); font-size: 0.9rem; }
     [hidden] { display: none !important; }
-
-    @media (max-width: 1100px) {
-      .notes-page { grid-template-columns: 190px 260px minmax(0, 1fr); gap: 12px; }
-      .notes-page:not(.with-sidebar) { grid-template-columns: 260px minmax(0, 1fr); }
-      .notes-main { padding: 20px; }
-    }
-    @media (max-width: 900px) {
-      .app-main { padding: 28px 20px 48px; }
-      .notes-page, .notes-page:not(.with-sidebar) { display: flex; flex-direction: column; }
-      .notes-sidebar { position: fixed; top: 84px; left: 16px; bottom: 16px; width: min(280px, calc(100vw - 32px)); max-height: none; z-index: 60; box-shadow: 0 18px 50px rgba(16, 24, 40, 0.18); }
-      .notes-browser, .notes-main { width: 100%; }
-      .notes-list { max-height: 320px; }
-      .notes-main { min-height: 0; }
-      .notes-empty { min-height: 300px; }
-    }
-    @media (max-width: 600px) {
-      .app-main { padding: 24px 14px 40px; }
-      .app-row { align-items: flex-start; }
-      .app-row > div:last-child { width: 100%; }
-      .app-row > div:last-child .btn { flex: 1; }
-      .deck-grid { grid-template-columns: 1fr; }
-      .notes-browser-head { padding: 16px 12px 12px; }
-      .notes-browser-actions { width: 100%; justify-content: flex-start; }
-      .note-search { margin-right: 12px; margin-left: 12px; }
-      .notes-list-meta { padding-right: 12px; padding-left: 12px; }
-      .notes-main { padding: 18px 14px; }
-      .note-editor-head { gap: 8px; }
-      .note-title-input { font-size: 1.25rem; }
-      .note-card-tools { grid-template-columns: 1fr; padding: 12px; }
-      .note-tools-title { grid-column: 1; }
-      .focus-card { padding: 36px 20px; }
-    }
   </style>
 </head>
 <body>
@@ -500,69 +450,40 @@
 
     <section id="viewNotes" hidden>
       <div class="notes-page with-sidebar" id="notesPage">
-        <aside class="notes-sidebar" id="notesSidebar" aria-label="Note folders">
-          <div class="notes-sidebar-head">
-            <div>
-              <span class="eyebrow">WORKSPACE</span>
-              <h2>Notes</h2>
-            </div>
-            <button type="button" class="icon-btn notes-sidebar-close" id="notesSidebarClose" aria-label="Hide folders">✕</button>
+        <aside class="notes-sidebar" id="notesSidebar">
+          <div class="app-row" style="margin-bottom:12px;">
+            <h4 style="margin:0;">Notes &amp; folders</h4>
+            <button type="button" class="icon-btn" id="notesSidebarClose" style="color:var(--ink);">✕</button>
           </div>
-          <h3 class="sidebar-label">Folders</h3>
+          <h4 class="sidebar-label">Folders</h4>
           <div id="foldersList" class="folders-list"></div>
-          <p class="notes-sidebar-tip">Organize by subject, then turn any note into flashcards when you are ready to review.</p>
+          <h4 class="sidebar-label">Notes</h4>
+          <div class="notes-list" id="notesList"></div>
         </aside>
-
-        <div class="notes-browser">
-          <div class="notes-browser-head">
+        <div class="notes-main">
+          <div class="app-row">
             <div>
-              <span class="eyebrow">YOUR NOTEBOOK</span>
-              <h1>Notes</h1>
+              <span class="eyebrow">NOTES</span>
+              <h1>Your notes</h1>
             </div>
-            <div class="notes-browser-actions">
-              <button type="button" class="btn btn-ghost notes-sidebar-toggle" id="notesSidebarToggle" aria-label="Toggle folders">☰ Folders</button>
+            <div class="app-row" style="margin:0;">
+              <button type="button" class="btn btn-ghost" id="notesSidebarToggle">☰ Notes &amp; folders</button>
               <button type="button" class="btn btn-primary" id="newNoteBtn">＋ New note</button>
             </div>
           </div>
-          <label class="note-search" for="noteSearch">
-            <span class="note-search-icon" aria-hidden="true">⌕</span>
-            <input type="search" id="noteSearch" placeholder="Search your notes…" aria-label="Search notes" autocomplete="off">
-          </label>
-          <div class="notes-list-meta">
-            <span id="notesCount">0 notes</span>
-            <span id="notesFolderLabel">All notes</span>
-          </div>
-          <div class="notes-list" id="notesList"></div>
-        </div>
-
-        <div class="notes-main">
           <div class="notes-editor" id="noteEditor" hidden>
-            <div class="note-editor-head">
-              <div>
-                <span class="eyebrow">NOTE</span>
-                <input type="text" id="noteTitle" placeholder="Untitled note" class="note-title-input" aria-label="Note title">
-                <div class="note-meta">
-                  <span class="note-folder-badge" id="noteFolderBadge">Unfiled</span>
-                  <span id="noteUpdated"></span>
-                </div>
-              </div>
-              <button type="button" class="btn btn-ghost note-delete" id="noteDeleteBtn">Delete</button>
-            </div>
-            <textarea id="noteContent" rows="12" placeholder="Start writing your lecture notes, revision points, or study plan…" aria-label="Note content"></textarea>
-            <div class="note-editor-footer">
-              <span id="noteWordCount">0 words</span>
-              <span>Changes save automatically</span>
-            </div>
+            <input type="text" id="noteTitle" placeholder="Note title" class="note-title-input">
+            <textarea id="noteContent" rows="24" placeholder="Take your notes here… then turn them into flashcards below."></textarea>
             <div class="note-card-tools">
-              <h3 class="note-tools-title">Turn this note into study cards<span>Choose a deck and folder, then generate or add cards manually.</span></h3>
-              <select id="noteDeck" aria-label="Destination deck"></select>
-              <input type="text" id="noteFolder" list="folderOptions" placeholder="Folder (e.g. Biology)" aria-label="Note folder">
+              <select id="noteDeck"></select>
+              <input type="text" id="noteFolder" list="folderOptions" placeholder="Folder (e.g. Biology)">
               <datalist id="folderOptions"></datalist>
               <button type="button" class="btn btn-secondary" id="noteManualBtn">＋ Add card manually</button>
               <button type="button" class="btn btn-primary" id="noteAiBtn">✨ Generate with AI</button>
+              <button type="button" class="btn btn-ghost" id="noteDeleteBtn">Delete note</button>
             </div>
             <form id="noteManualForm" class="inline-form" hidden>
-              <select id="noteCardType" aria-label="Card type">
+              <select id="noteCardType">
                 <option value="qa">Q&amp;A card</option>
                 <option value="cloze">Cloze card</option>
               </select>
@@ -576,10 +497,7 @@
               <button type="button" class="btn btn-primary" id="noteAddGeneratedBtn">Add all to deck</button>
             </div>
           </div>
-          <div class="notes-empty" id="notesEmpty">
-            <h2>Your notebook is ready</h2>
-            <p>Create a note to capture lecture notes, revision points, or anything you want to remember.</p>
-          </div>
+          <p class="muted" id="notesEmpty">No notes yet — create your first note.</p>
         </div>
       </div>
     </section>

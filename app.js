@@ -24,7 +24,6 @@ let review = null;
 let quiz = null;
 let currentNoteId = null;
 let currentFolder = '';
-let noteSearchQuery = '';
 let sidebarInited = false;
 let noteGenerated = [];
 let noteGeneratedDeckId = null;
@@ -861,51 +860,21 @@ function showNotes() {
   renderNotes(currentNoteId);
 }
 
-function getVisibleNotes() {
-  const query = noteSearchQuery.trim().toLowerCase();
-  return state.notes
-    .filter((n) => !currentFolder || (n.folder || '') === currentFolder)
-    .filter((n) => !query || `${n.title || ''} ${n.content || ''} ${n.folder || ''}`.toLowerCase().includes(query))
-    .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
-}
-
-function formatNoteDate(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
 function renderNotes(selectId) {
-  const visible = getVisibleNotes();
-  currentNoteId = visible.some((n) => n.id === selectId) ? selectId : (visible[0] ? visible[0].id : null);
+  currentNoteId = selectId || (state.notes[0] ? state.notes[0].id : null);
   renderNoteList();
   renderNoteEditor();
 }
 
 function renderNoteList() {
-  const visible = getVisibleNotes();
-  $('notesCount').textContent = `${visible.length} note${visible.length === 1 ? '' : 's'}`;
-  $('notesFolderLabel').textContent = currentFolder || 'All notes';
+  const visible = currentFolder ? state.notes.filter((n) => (n.folder || '') === currentFolder) : state.notes;
   $('notesList').innerHTML = visible.length
-    ? visible.map((n) => {
-      const snippet = (n.content || '').trim() || 'No content yet';
-      const date = formatNoteDate(n.updated_at);
-      return `
-        <button type="button" class="note-item ${n.id === currentNoteId ? 'active' : ''}" data-note="${n.id}">
-          <span class="note-item-title">${esc(n.title || 'Untitled note')}</span>
-          <span class="note-item-snippet">${esc(snippet)}</span>
-          <span class="note-item-meta">${esc(n.folder || 'Unfiled')}${date ? ` · ${esc(date)}` : ''}</span>
-        </button>`;
-    }).join('')
-    : `<p class="notes-list-empty">${noteSearchQuery.trim() ? 'No notes match your search.' : currentFolder ? 'No notes in this folder yet.' : 'No notes yet — create your first note.'}</p>`;
-}
-
-function renderNoteDetails(note) {
-  const content = note.content || '';
-  const words = content.trim() ? content.trim().split(/\s+/).length : 0;
-  $('noteWordCount').textContent = `${words} word${words === 1 ? '' : 's'}`;
-  $('noteFolderBadge').textContent = note.folder || 'Unfiled';
-  $('noteUpdated').textContent = note.updated_at ? `Edited ${formatNoteDate(note.updated_at)}` : '';
+    ? visible.map((n) => `
+      <button type="button" class="note-item ${n.id === currentNoteId ? 'active' : ''}" data-note="${n.id}">
+        <span class="note-item-title">${esc(n.title || 'Untitled note')}</span>
+        <span class="note-item-snippet">${esc((n.content || '').slice(0, 60))}</span>
+      </button>`).join('')
+    : '<p class="muted">No notes yet — create your first note.</p>';
 }
 
 function renderNoteEditor() {
@@ -913,10 +882,9 @@ function renderNoteEditor() {
   $('noteEditor').hidden = !note;
   $('notesEmpty').hidden = Boolean(note);
   if (!note) return;
-  $('noteTitle').value = note.title || '';
-  $('noteContent').value = note.content || '';
+  $('noteTitle').value = note.title;
+  $('noteContent').value = note.content;
   $('noteFolder').value = note.folder || '';
-  renderNoteDetails(note);
 }
 
 function renderNoteDeckSelect() {
@@ -931,11 +899,8 @@ function createNote() {
   saveLocal();
   scheduleNotesSync();
   currentNoteId = note.id;
-  noteSearchQuery = '';
-  $('noteSearch').value = '';
-  renderSidebar();
+  renderNoteList();
   renderNoteEditor();
-  $('noteTitle').focus();
 }
 
 function updateNote(id, fields) {
@@ -946,7 +911,6 @@ function updateNote(id, fields) {
   scheduleNotesSync();
   renderNoteList();
   renderFolders();
-  renderNoteDetails(note);
 }
 
 function deleteNote(id) {
@@ -1002,15 +966,7 @@ $('foldersList').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-folder]');
   if (!btn) return;
   currentFolder = btn.dataset.folder;
-  const visible = getVisibleNotes();
-  if (!visible.some((n) => n.id === currentNoteId)) currentNoteId = visible[0] ? visible[0].id : null;
   renderSidebar();
-  renderNoteEditor();
-});
-
-$('noteSearch').addEventListener('input', () => {
-  noteSearchQuery = $('noteSearch').value;
-  renderNoteList();
 });
 
 $('notesSidebarToggle').addEventListener('click', () => {
@@ -1036,8 +992,7 @@ $('noteDeleteBtn').addEventListener('click', () => {
   if (!note) return;
   if (!confirm(`Delete note "${note.title || 'Untitled note'}"?`)) return;
   deleteNote(currentNoteId);
-  const visible = getVisibleNotes();
-  currentNoteId = visible[0] ? visible[0].id : null;
+  currentNoteId = state.notes[0] ? state.notes[0].id : null;
   renderSidebar();
   renderNoteEditor();
 });
