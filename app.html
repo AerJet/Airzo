@@ -44,12 +44,14 @@
 
     .view-enter { animation: viewIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
     @keyframes viewIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    #viewNotes.view-enter { animation: notesViewIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes notesViewIn { from { opacity: 0; } to { opacity: 1; } }
     .deck-grid .deck-card { animation: cardIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
     @keyframes cardIn { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
     .btn { transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; }
     .btn:hover { transform: translateY(-2px); }
     @media (prefers-reduced-motion: reduce) {
-      .view-enter, .deck-grid .deck-card { animation: none; }
+      .view-enter, #viewNotes.view-enter, .deck-grid .deck-card { animation: none; }
       .btn:hover { transform: none; }
     }
 
@@ -190,18 +192,46 @@
     .focus-clock { font-family: var(--font-mono); font-size: clamp(5rem, 12vw, 7rem); font-weight: 700; margin: 36px 0; letter-spacing: -0.02em; }
     .focus-stats { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
     .progress-wrap { max-width: 960px; margin: 0 auto; }
-    .notes-page { max-width: 1200px; margin: 0 auto; }
-    .notes-sidebar { position: fixed; top: 132px; left: 24px; bottom: 24px; width: 280px; overflow-y: auto; background: var(--surface); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 8px 8px 0 var(--ink); padding: 16px; z-index: 50; transition: transform 0.25s ease, opacity 0.25s ease; }
-    .notes-sidebar.hidden { transform: translateX(-120%); opacity: 0; pointer-events: none; }
-    .notes-page.with-sidebar .notes-main { margin-left: 320px; }
+    .notes-page {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+    .notes-page:not(.with-sidebar) { grid-template-columns: minmax(0, 1fr); }
+    .notes-sidebar {
+      position: sticky;
+      top: 132px;
+      max-height: calc(100vh - 156px);
+      overflow-y: auto;
+      background: var(--surface);
+      border: 2px solid var(--ink);
+      border-radius: 16px;
+      box-shadow: 8px 8px 0 var(--ink);
+      padding: 16px;
+      z-index: 50;
+    }
+    .notes-sidebar.hidden { display: none; }
+    .notes-main { min-width: 0; }
     .sidebar-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 8px; }
     .folders-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
     .folder-item { display: flex; justify-content: space-between; width: 100%; padding: 8px 10px; border: none; background: transparent; border-radius: 8px; cursor: pointer; font-size: 0.88rem; color: var(--ink); text-align: left; }
     .folder-item.active, .folder-item:hover { background: var(--lime); }
     .note-card-tools input { padding: 10px 12px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--bg); color: var(--ink); }
     @media (max-width: 900px) {
-      .notes-page.with-sidebar .notes-main { margin-left: 0; }
-      .notes-sidebar { left: 12px; right: 12px; width: auto; }
+      .notes-page,
+      .notes-page:not(.with-sidebar) { display: block; }
+      .notes-sidebar {
+        position: fixed;
+        top: 96px;
+        right: 12px;
+        bottom: 24px;
+        left: 12px;
+        width: auto;
+        max-height: none;
+      }
     }
     .notes-list { display: flex; flex-direction: column; gap: 8px; }
     .note-item { text-align: left; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); cursor: pointer; display: flex; flex-direction: column; gap: 4px; color: var(--ink); }
@@ -329,7 +359,6 @@
     .quiz-field label { display: block; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600; margin-bottom: 4px; color: var(--ink-soft); }
 
     @media (max-width: 900px) {
-      .notes-sidebar { top: 96px; }
       #reminderBanner { top: 84px; }
     }
   </style>
