@@ -3,6 +3,7 @@ import {
   uid, nowIso, newCard, gradeCard, dueCards,
   toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp, breakMinutes, focusXp, formatClock, formatMinutes, dateKey, buildHeatmap, currentStreak, bestStreak, shuffle,
   parseInlineCard, paragraphIndexAt, noteSourceForCard,
+  dedupeNewCards, examPacing, daysUntilDate, cramWindowAvailable, parsePageLinks, comboMultiplier, buildIcs, remindersDue, chunkText,
 } from './engine.js';
 
 const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
@@ -11,6 +12,12 @@ const FUNCTION_URL = `${SUPABASE_URL}/functions/v1/airzo-ai`;
 const LS_DECKS = 'airzo.decks';
 const LS_CARDS = 'airzo.cards';
 const LS_NOTES = 'airzo.notes';
+const LS_WORKSPACES = 'airzo.workspaces';
+const LS_TRACKER = 'airzo.tracker';
+const LS_EVENTS = 'airzo.events';
+const LS_ACTIVE_WORKSPACE = 'airzo.activeWorkspace';
+const LS_NOTIFIED = 'airzo.notifiedReminders';
+const LS_SNOOZES = 'airzo.snoozes';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { flowType: 'implicit', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
@@ -18,7 +25,24 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-const state = { decks: [], cards: [], notes: [], session: null, xp: 0, focusStats: { minutes: 0, sessions: 0 }, activity: {} };
+const state = { decks: [], cards: [], notes: [], workspaces: [], tracker: [], events: [], activeWorkspaceId: null, session: null, xp: 0, focusStats: { minutes: 0, sessions: 0 }, activity: {} };
+
+const WORKSPACE_LABELS = {
+  student: { tracker: 'Exams & Assignments', nav: 'Tracker', exam: 'Exam', assignment: 'Assignment', newItem: 'New exam or assignment' },
+  personal: { tracker: 'Goals & Projects', nav: 'Goals', exam: 'Goal', assignment: 'Project', newItem: 'New goal or project' },
+  company: { tracker: 'Deadlines & Onboarding', nav: 'Deadlines', exam: 'Deadline', assignment: 'Onboarding', newItem: 'New deadline or onboarding item' },
+};
+
+function workspaceLabels() {
+  const ws = state.workspaces.find((w) => w.id === state.activeWorkspaceId);
+  return WORKSPACE_LABELS[ws?.type] || WORKSPACE_LABELS.student;
+}
+
+function wsDecks() { return state.decks.filter((d) => d.workspace_id === state.activeWorkspaceId); }
+function wsCards() { return state.cards.filter((c) => c.workspace_id === state.activeWorkspaceId); }
+function wsNotes() { return state.notes.filter((n) => n.workspace_id === state.activeWorkspaceId); }
+function wsTracker() { return state.tracker.filter((t) => t.workspace_id === state.activeWorkspaceId && !t.deleted_at); }
+function wsEvents() { return state.events.filter((e) => e.workspace_id === state.activeWorkspaceId && !e.deleted_at); }
 let generated = [];
 let generatedDeckId = null;
 let review = null;
@@ -64,27 +88,31 @@ function toast(message, type = 'success') {
 }
 
 function loadLocal() {
-  try {
-    state.decks = JSON.parse(localStorage.getItem(LS_DECKS) || '[]');
-    state.cards = JSON.parse(localStorage.getItem(LS_CARDS) || '[]');
-    state.notes = JSON.parse(localStorage.getItem(LS_NOTES) || '[]');
-  } catch {
-    state.decks = [];
-    state.cards = [];
-    state.notes = [];
-  }
+  const parse = (key, fallback) => {
+    try { return JSON.parse(localStorage.getItem(key) || '') || fallback; } catch { return fallback; }
+  };
+  state.decks = parse(LS_DECKS, []);
+  state.cards = parse(LS_CARDS, []);
+  state.notes = parse(LS_NOTES, []);
+  state.workspaces = parse(LS_WORKSPACES, []);
+  state.tracker = parse(LS_TRACKER, []);
+  state.events = parse(LS_EVENTS, []);
+  state.activeWorkspaceId = localStorage.getItem(LS_ACTIVE_WORKSPACE) || null;
 }
 
 function saveLocal() {
   localStorage.setItem(LS_DECKS, JSON.stringify(state.decks));
   localStorage.setItem(LS_CARDS, JSON.stringify(state.cards));
   localStorage.setItem(LS_NOTES, JSON.stringify(state.notes));
+  localStorage.setItem(LS_WORKSPACES, JSON.stringify(state.workspaces));
+  localStorage.setItem(LS_TRACKER, JSON.stringify(state.tracker));
+  localStorage.setItem(LS_EVENTS, JSON.stringify(state.events));
 }
 
 function scheduleSync() {
   if (!state.session) return;
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(syncNow, 800);
+  syncTimer = setTimeout(syncAllNow, 2500);
 }
 
 function missingColumnError(error, column) {
@@ -92,50 +120,191 @@ function missingColumnError(error, column) {
   return message.includes(column.toLowerCase()) || message.includes('schema cache');
 }
 
+async function upsertRows(table, rows) {
+  if (!state.session || !rows.length) return;
+  const withUser = rows.map((row) => ({ ...row, user_id: state.session.user.id }));
+  let res = await supabase.from(table).upsert(withUser);
+  if (res.error) {
+    const optionalCols = ['folder', 'note_id', 'note_paragraph', 'note_anchor', 'workspace_id', 'deleted_at', 'parent_note_id'];
+    const missing = optionalCols.filter((col) => missingColumnError(res.error, col));
+    if (missing.length) {
+      res = await supabase.from(table).upsert(withUser.map((row) => {
+        const copy = { ...row };
+        for (const col of missing) delete copy[col];
+        return copy;
+      }));
+    }
+  }
+  return res;
+}
+
 async function syncNow() {
-  if (!state.session) return;
-  const userId = state.session.user.id;
-  const deckRows = state.decks.map((d) => ({ ...d, user_id: userId }));
-  let deckRes = await supabase.from('decks').upsert(deckRows);
-  if (deckRes.error && missingColumnError(deckRes.error, 'folder')) {
-    deckRes = await supabase.from('decks').upsert(deckRows.map(({ folder, ...deck }) => deck));
+  await upsertRows('decks', state.decks);
+  return upsertRows('cards', state.cards);
+}
+
+async function syncWorkspaceDataNow() {
+  await upsertRows('workspaces', state.workspaces);
+  await upsertRows('tracker_items', state.tracker);
+  return upsertRows('calendar_events', state.events);
+}
+
+async function syncAllNow() {
+  await syncNow();
+  await syncNotesNow();
+  await syncWorkspaceDataNow();
+}
+
+function mergeByUpdatedAt(local, remote, keepKeys = []) {
+  const map = new Map(local.map((item) => [item.id, item]));
+  for (const row of remote) {
+    const existing = map.get(row.id);
+    if (!existing || String(row.updated_at) > String(existing.updated_at)) {
+      const merged = { ...row };
+      for (const key of keepKeys) {
+        if (row[key] === undefined && existing?.[key] !== undefined) merged[key] = existing[key];
+      }
+      map.set(row.id, merged);
+    }
   }
-  if (deckRes.error) return deckRes;
-  const cardRows = state.cards.map((c) => ({ ...c, user_id: userId }));
-  let cardRes = await supabase.from('cards').upsert(cardRows);
-  if (cardRes.error && ['note_id', 'note_paragraph', 'note_anchor'].some((column) => missingColumnError(cardRes.error, column))) {
-    cardRes = await supabase.from('cards').upsert(cardRows.map(({ note_id, note_paragraph, note_anchor, ...card }) => card));
-  }
-  return cardRes;
+  return [...map.values()];
 }
 
 async function pullMerge() {
-  const [decksRes, cardsRes, notesRes] = await Promise.all([
+  const [decksRes, cardsRes, notesRes, workspacesRes, trackerRes, eventsRes] = await Promise.all([
     supabase.from('decks').select('*'),
     supabase.from('cards').select('*'),
     supabase.from('notes').select('*'),
+    supabase.from('workspaces').select('*'),
+    supabase.from('tracker_items').select('*'),
+    supabase.from('calendar_events').select('*'),
   ]);
   if (decksRes.error || cardsRes.error) return;
-  const merge = (local, remote) => {
-    const map = new Map(local.map((item) => [item.id, item]));
-    for (const row of remote) {
-      const existing = map.get(row.id);
-      if (!existing || String(row.updated_at) > String(existing.updated_at)) {
-        const merged = { ...row };
-        for (const key of ['folder', 'note_id', 'note_paragraph', 'note_anchor']) {
-          if (row[key] === undefined && existing?.[key] !== undefined) merged[key] = existing[key];
-        }
-        map.set(row.id, merged);
-      }
-    }
-    return [...map.values()];
-  };
-  state.decks = merge(state.decks, decksRes.data || []);
-  state.cards = merge(state.cards, cardsRes.data || []);
-  if (!notesRes.error) state.notes = merge(state.notes, notesRes.data || []);
+  const keepCardKeys = ['folder', 'note_id', 'note_paragraph', 'note_anchor'];
+  state.decks = mergeByUpdatedAt(state.decks, decksRes.data || [], ['folder']);
+  state.cards = mergeByUpdatedAt(state.cards, cardsRes.data || [], keepCardKeys);
+  if (!notesRes.error) state.notes = mergeByUpdatedAt(state.notes, notesRes.data || [], ['folder', 'parent_note_id']);
+  if (!workspacesRes.error) state.workspaces = mergeByUpdatedAt(state.workspaces, workspacesRes.data || []);
+  if (!trackerRes.error) state.tracker = mergeByUpdatedAt(state.tracker, trackerRes.data || []);
+  if (!eventsRes.error) state.events = mergeByUpdatedAt(state.events, eventsRes.data || []);
   saveLocal();
-  await syncNow();
-  if (!notesRes.error) await syncNotesNow();
+  await syncAllNow();
+}
+
+function starterPackFor(type) {
+  if (type === 'company') {
+    return { name: 'Team Playbook · Starter', folder: 'Playbooks', cards: [
+      { type: 'qa', question: 'What is our standard onboarding checklist?', answer: 'Outline, draft, proofread, then sign-off.' },
+      { type: 'qa', question: 'Where do team SOPs live?', answer: 'In the Team Playbooks workspace notes.' },
+      { type: 'cloze', question: 'Every playbook review ends with [...]', answer: 'a readiness score' },
+    ] };
+  }
+  if (type === 'personal') {
+    return { name: 'Personal · Starter', folder: 'Projects', cards: [
+      { type: 'qa', question: 'What is the next milestone of my current project?', answer: 'The next action I can finish this week.' },
+      { type: 'cloze', question: 'A goal without a next step is just a [...]', answer: 'wish' },
+      { type: 'qa', question: 'How will I review this project weekly?', answer: 'A 25-minute Friday review session.' },
+    ] };
+  }
+  return { name: 'Biology 101 · Starter', folder: 'Subjects', cards: [
+    { type: 'qa', question: 'What is the powerhouse of the cell?', answer: 'The mitochondrion.' },
+    { type: 'qa', question: 'What does photosynthesis convert light energy into?', answer: 'Chemical energy stored in glucose.' },
+    { type: 'cloze', question: 'The Krebs cycle takes place in the [...]', answer: 'mitochondrial matrix' },
+    { type: 'qa', question: 'What is the basic unit of heredity?', answer: 'The gene.' },
+    { type: 'cloze', question: "DNA's sugar is [...]", answer: 'deoxyribose' },
+  ] };
+}
+
+function ensureWorkspace() {
+  if (!state.workspaces.length) {
+    const role = ['student', 'personal', 'company'].includes(state.session.user.user_metadata?.role)
+      ? state.session.user.user_metadata.role
+      : 'student';
+    const workspace = { id: uid(), type: role, name: role === 'student' ? 'Student space' : role === 'personal' ? 'Personal space' : 'Company space', created_at: nowIso(), updated_at: nowIso() };
+    state.workspaces.push(workspace);
+    state.activeWorkspaceId = workspace.id;
+    if (!state.decks.length) {
+      const pack = starterPackFor(role);
+      const deck = { id: uid(), workspace_id: workspace.id, name: pack.name, folder: pack.folder, created_at: nowIso(), updated_at: nowIso() };
+      state.decks.push(deck);
+      addCards(deck.id, pack.cards);
+    }
+    saveLocal();
+    if (state.session) syncWorkspaceDataNow();
+  }
+  if (!state.workspaces.some((w) => w.id === state.activeWorkspaceId)) {
+    state.activeWorkspaceId = state.workspaces[0].id;
+  }
+  let backfilled = false;
+  for (const item of [...state.decks, ...state.cards, ...state.notes, ...state.tracker, ...state.events]) {
+    if (!item.workspace_id) { item.workspace_id = state.activeWorkspaceId; backfilled = true; }
+  }
+  if (backfilled) { saveLocal(); scheduleSync(); }
+  renderWorkspaceSwitcher();
+}
+
+function renderWorkspaceSwitcher() {
+  const switcher = $('workspaceSwitcher');
+  switcher.hidden = state.workspaces.length === 0;
+  $('workspaceSelect').innerHTML = state.workspaces.map((w) =>
+    `<option value="${w.id}" ${w.id === state.activeWorkspaceId ? 'selected' : ''}>${esc(w.name)} · ${esc(w.type)}</option>`).join('')
+    + '<option value="__new">＋ New workspace…</option>';
+  const labels = workspaceLabels();
+  $('navTracker').textContent = labels.nav;
+}
+
+function switchWorkspace(id) {
+  if (id === '__new') {
+    const name = prompt('Workspace name:', 'New workspace');
+    if (!name) { renderWorkspaceSwitcher(); return; }
+    const type = (prompt('Type: student, personal or company:', 'personal') || 'personal').trim().toLowerCase();
+    const workspace = { id: uid(), type: ['student', 'personal', 'company'].includes(type) ? type : 'personal', name: name.trim(), created_at: nowIso(), updated_at: nowIso() };
+    state.workspaces.push(workspace);
+    state.activeWorkspaceId = workspace.id;
+    localStorage.setItem(LS_ACTIVE_WORKSPACE, workspace.id);
+    saveLocal();
+    scheduleSync();
+    renderWorkspaceSwitcher();
+    route();
+    toast(`Workspace "${workspace.name}" created.`);
+    return;
+  }
+  state.activeWorkspaceId = id;
+  localStorage.setItem(LS_ACTIVE_WORKSPACE, id);
+  currentNoteId = null;
+  currentFolder = '';
+  renderWorkspaceSwitcher();
+  route();
+}
+
+function askSelect(title, options, { multiple = false } = {}) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `
+      <div class="modal-box">
+        <h3>${esc(title)}</h3>
+        <select id="askSelectInput" ${multiple ? 'multiple size="6"' : ''} style="width:100%;padding:12px 14px;border:1.5px solid var(--ink);border-radius:10px;background:var(--bg);color:var(--ink);">
+          ${options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}
+        </select>
+        <div class="app-row" style="margin:16px 0 0;justify-content:flex-end;">
+          <button type="button" class="btn btn-ghost" data-ask="cancel">Cancel</button>
+          <button type="button" class="btn btn-primary" data-ask="ok">Done</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const done = (value) => { overlay.remove(); resolve(value); };
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay || e.target.closest('[data-ask="cancel"]')) return done(multiple ? [] : null);
+      if (e.target.closest('[data-ask="ok"]')) {
+        const select = overlay.querySelector('#askSelectInput');
+        const value = multiple
+          ? [...select.selectedOptions].map((o) => o.value)
+          : select.value || null;
+        done(value);
+      }
+    });
+  });
 }
 
 async function callFunction(payload) {
@@ -158,7 +327,7 @@ function deckCards(deckId) {
 }
 
 function createDeck(name, folder = '') {
-  const deck = { id: uid(), name: name.trim(), folder: folder.trim(), created_at: nowIso(), updated_at: nowIso() };
+  const deck = { id: uid(), workspace_id: state.activeWorkspaceId, name: name.trim(), folder: folder.trim(), created_at: nowIso(), updated_at: nowIso() };
   state.decks.push(deck);
   saveLocal();
   scheduleSync();
@@ -167,11 +336,16 @@ function createDeck(name, folder = '') {
 
 function addCards(deckId, cards) {
   const now = Date.now();
-  for (const c of cards) {
-    state.cards.push(newCard({ ...c, deck_id: deckId }, now));
+  const existing = state.cards.filter((c) => c.deck_id === deckId);
+  const fresh = dedupeNewCards(existing, cards);
+  const skipped = cards.length - fresh.length;
+  for (const c of fresh) {
+    state.cards.push(newCard({ ...c, deck_id: deckId, workspace_id: state.activeWorkspaceId }, now));
   }
   saveLocal();
   scheduleSync();
+  if (skipped > 0) toast(`${skipped} duplicate card${skipped === 1 ? '' : 's'} skipped.`, 'error');
+  return fresh.length;
 }
 
 function deleteCard(id) {
@@ -195,21 +369,47 @@ function deleteDeck(id) {
 }
 
 function renderDeckFilters() {
-  const folders = [...new Set(state.decks.map((d) => d.folder).filter(Boolean))].sort();
+  const decks = wsDecks();
+  const folders = [...new Set(decks.map((d) => d.folder).filter(Boolean))].sort();
   if (currentDeckFolder && !folders.includes(currentDeckFolder)) currentDeckFolder = '';
-  $('deckFilters').hidden = state.decks.length === 0;
+  $('deckFilters').hidden = decks.length === 0;
   $('deckFilters').innerHTML = [
-    `<button type="button" class="deck-filter ${currentDeckFolder === '' ? 'active' : ''}" data-deck-folder="">All decks <span>${state.decks.length}</span></button>`,
-    ...folders.map((folder) => `<button type="button" class="deck-filter ${currentDeckFolder === folder ? 'active' : ''}" data-deck-folder="${esc(folder)}">${esc(folder)} <span>${state.decks.filter((d) => d.folder === folder).length}</span></button>`),
+    `<button type="button" class="deck-filter ${currentDeckFolder === '' ? 'active' : ''}" data-deck-folder="">All decks <span>${decks.length}</span></button>`,
+    ...folders.map((folder) => `<button type="button" class="deck-filter ${currentDeckFolder === folder ? 'active' : ''}" data-deck-folder="${esc(folder)}">${esc(folder)} <span>${decks.filter((d) => d.folder === folder).length}</span></button>`),
   ].join('');
+}
+
+function examPillsForDeck(deckId) {
+  return wsTracker()
+    .filter((t) => (t.pinned_deck_ids || []).includes(deckId))
+    .map((t) => {
+      const days = daysUntilDate(t.due_at);
+      return `<span class="exam-pill">📌 ${esc(t.title)} · ${days === null ? 'no date' : `${days}d`}</span>`;
+    })
+    .join('');
+}
+
+function renderDeadlineStrip() {
+  const upcoming = wsTracker()
+    .filter((t) => t.due_at && daysUntilDate(t.due_at) !== null && daysUntilDate(t.due_at) >= 0)
+    .sort((a, b) => new Date(a.due_at) - new Date(b.due_at))
+    .slice(0, 2);
+  const strip = $('deadlineStrip');
+  strip.hidden = upcoming.length === 0;
+  strip.innerHTML = upcoming.map((t) => {
+    const days = daysUntilDate(t.due_at);
+    return `<a class="deadline-pill" href="#/tracker">📌 ${esc(t.title)} <span class="days">${days === 0 ? 'today' : `${days}d left`}</span></a>`;
+  }).join('');
 }
 
 function renderDeckGrid() {
   renderDeckFilters();
+  renderDeadlineStrip();
   const grid = $('deckGrid');
-  const visible = currentDeckFolder ? state.decks.filter((d) => d.folder === currentDeckFolder) : state.decks;
+  const decks = wsDecks();
+  const visible = currentDeckFolder ? decks.filter((d) => d.folder === currentDeckFolder) : decks;
   $('emptyDecks').hidden = visible.length > 0;
-  $('emptyDecks').textContent = state.decks.length ? 'No decks in this folder.' : 'No decks yet — create one below or generate cards from your notes.';
+  $('emptyDecks').textContent = decks.length ? 'No decks in this folder.' : 'No decks yet — create one below or generate cards from your notes.';
   grid.innerHTML = visible.map((d, i) => {
     const cards = deckCards(d.id);
     const due = dueCards(cards).length;
@@ -218,6 +418,7 @@ function renderDeckGrid() {
         <div class="bento-tag">DECK</div>
         <h3>${esc(d.name)}</h3>
         <span class="deck-meta">${d.folder ? `${esc(d.folder)} · ` : ''}${cards.length} cards · ${due} due</span>
+        ${examPillsForDeck(d.id)}
         <div class="deck-actions">
           <a class="btn btn-primary" href="#/review/${d.id}">Review</a>
           <a class="btn btn-secondary" href="#/deck/${d.id}">Open</a>
@@ -228,10 +429,11 @@ function renderDeckGrid() {
 }
 
 function renderDeckSelect() {
+  const decks = wsDecks();
   const select = $('ingestDeck');
-  select.innerHTML = state.decks.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
-  $('generateBtn').disabled = state.decks.length === 0;
-  if (state.decks.length === 0) {
+  select.innerHTML = decks.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  $('generateBtn').disabled = decks.length === 0;
+  if (decks.length === 0) {
     select.innerHTML = '<option value="">Create a deck first</option>';
   }
 }
@@ -261,6 +463,7 @@ function renderDeck(id) {
   $('deckFolder').value = deck.folder || '';
   $('deckReviewLink').href = `#/review/${id}`;
   $('deckQuizLink').href = `#/quiz/${id}`;
+  $('deckCramLink').href = `#/review/${id}/cram`;
   $('emptyCards').hidden = cards.length > 0;
   $('cardList').innerHTML = cards.map((c) => `
     <div class="card-row">
@@ -275,7 +478,7 @@ function renderDeck(id) {
 }
 
 function showView(name) {
-  const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus', progress: 'viewProgress', notes: 'viewNotes' };
+  const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus', progress: 'viewProgress', notes: 'viewNotes', tracker: 'viewTracker', calendar: 'viewCalendar' };
   for (const [key, id] of Object.entries(views)) {
     const el = $(id);
     el.hidden = key !== name;
@@ -292,7 +495,7 @@ function showLibrary() {
   showView('library');
   renderDeckGrid();
   renderDeckSelect();
-  $('weakCount').textContent = state.cards.filter((c) => c.lapses > 0).length;
+  $('weakCount').textContent = wsCards().filter((c) => c.lapses > 0).length;
 }
 
 function render() {
@@ -324,17 +527,17 @@ function exportDeck(deckId, format) {
 }
 
 function reviewDistractorPool() {
-  const pool = review.deckId ? deckCards(review.deckId) : state.cards;
-  return pool.length >= 3 ? pool : state.cards;
+  const pool = review.deckId ? deckCards(review.deckId) : wsCards();
+  return pool.length >= 3 ? pool : wsCards();
 }
 
 function startReview(deckId, drill = false) {
   const weakOnly = deckId === 'weak';
   const deck = !weakOnly && deckId && deckId !== 'all' ? state.decks.find((d) => d.id === deckId) : null;
   const pool = weakOnly
-    ? state.cards.filter((c) => c.lapses > 0).sort((a, b) => b.lapses - a.lapses)
-    : deck ? deckCards(deck.id) : state.cards;
-  const distractorPool = pool.length >= 3 ? pool : state.cards;
+    ? wsCards().filter((c) => c.lapses > 0).sort((a, b) => b.lapses - a.lapses)
+    : deck ? deckCards(deck.id) : wsCards();
+  const distractorPool = pool.length >= 3 ? pool : wsCards();
   const duePool = weakOnly ? pool : dueCards(pool);
   const eligible = duePool.filter((c) => buildOptions(c, distractorPool) !== null);
   const queue = (drill ? shuffle(eligible).slice(0, 10) : eligible).map((c) => c.id);
@@ -386,12 +589,15 @@ function renderReviewCard() {
     const remaining = Math.max(0, Math.round((review.endsAt - Date.now()) / 1000));
     $('reviewProgress').textContent = `${formatClock(remaining)} · ${review.idx + 1}/${review.queue.length}`;
     $('reviewStreakChip').textContent = `⚡ ${review.score} correct`;
+  } else if (review.cram) {
+    $('reviewProgress').textContent = `Cram · ${review.idx + 1}/${review.queue.length}`;
+    $('reviewStreakChip').textContent = `🔥 ${review.streak} streak`;
   } else {
     $('reviewProgress').textContent = `${review.idx + 1} / ${review.queue.length}`;
     $('reviewStreakChip').textContent = `🔥 ${review.streak} streak`;
   }
   $('reviewDeckChip').textContent = `📚 ${review.deckName}`;
-  $('reviewQLabel').textContent = `${review.drill ? 'SPEED ROUND · ' : ''}${card.type === 'cloze' ? 'CLOZE RECALL' : 'Q&A RECALL'} · PRESS 1–3 OR CLICK`;
+  $('reviewQLabel').textContent = `${review.cram ? 'CRAM MODE · ' : review.drill ? 'SPEED ROUND · ' : ''}${card.type === 'cloze' ? 'CLOZE RECALL' : 'Q&A RECALL'} · PRESS 1–4 OR CLICK`;
   if (card.question.includes('[...]')) {
     const [before, after] = card.question.split('[...]');
     $('reviewQuestion').innerHTML = `${esc(before)}<span class="cloze-blank" id="clozeSlot">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</span>${esc(after)}`;
@@ -422,22 +628,29 @@ function chooseOption(btn) {
       slot.textContent = card.answer;
       slot.classList.add('revealed');
     }
-    const grade = review.hadWrong ? 'again' : 'good';
-    const updated = gradeCard(card, grade);
-    state.cards = state.cards.map((c) => (c.id === card.id ? updated : c));
-    saveLocal();
-    scheduleSync();
-    const firstTryDrill = review.drill && !review.hadWrong;
-    const gained = xpForAnswer(review.hadWrong) + (firstTryDrill ? 5 : 0);
-    addXp(gained);
-    logActivity();
-    review.stats[grade] += 1;
+    let gained = 0;
+    if (review.cram) {
+      review.stats.good += 1;
+    } else {
+      const grade = review.hadWrong ? 'again' : 'good';
+      const updated = gradeCard(card, grade);
+      state.cards = state.cards.map((c) => (c.id === card.id ? updated : c));
+      saveLocal();
+      scheduleSync();
+      const firstTryDrill = review.drill && !review.hadWrong;
+      gained = xpForAnswer(review.hadWrong) + (firstTryDrill ? 5 : 0);
+      addXp(gained);
+      logActivity();
+      review.stats[grade] += 1;
+      if (review.drill) review.xpEarned += gained;
+      if (firstTryDrill) review.score += 1;
+    }
     review.streak = review.hadWrong ? review.streak : review.streak + 1;
     review.bestStreak = Math.max(review.bestStreak, review.streak);
-    if (review.drill) review.xpEarned += gained;
-    if (firstTryDrill) review.score += 1;
     $('reviewStreakChip').textContent = review.drill ? `⚡ ${review.score} correct` : `🔥 ${review.streak} streak`;
-    $('reviewStatus').textContent = `Nice. +${gained} XP — press Enter for next card.`;
+    $('reviewStatus').textContent = review.cram
+      ? 'Correct — press Enter for the next card (cram mode never changes due dates).'
+      : `Nice. +${gained} XP — press Enter for next card.`;
     $('reviewNextBtn').hidden = false;
     cardEl.classList.add('pop');
   } else {
@@ -454,6 +667,13 @@ function nextReviewCard() {
   if (!review || !review.answered) return;
   review.idx += 1;
   if (review.idx >= review.queue.length) {
+    if (review.cram) {
+      const cards = review.queue.map((id) => state.cards.find((c) => c.id === id)).filter(Boolean);
+      review.queue = shuffle(cards).map((c) => c.id);
+      review.idx = 0;
+      renderReviewCard();
+      return;
+    }
     if (review.drill) return finishWeakDrill();
     $('reviewSession').hidden = true;
     $('reviewDone').hidden = false;
@@ -508,7 +728,18 @@ function route() {
     showView('deck');
     renderDeck(parts[1]);
   } else if (parts[0] === 'review') {
-    startReview(parts[1] || 'all', parts[2] === 'drill');
+    if (parts[2] === 'cram' && parts[1]) {
+      const deck = state.decks.find((d) => d.id === parts[1]);
+      startCram([parts[1]], deck ? `Cram: ${deck.name}` : 'Cram mode');
+    } else {
+      startReview(parts[1] || 'all', parts[2] === 'drill');
+    }
+  } else if (parts[0] === 'tracker') {
+    showView('tracker');
+    renderTracker();
+  } else if (parts[0] === 'calendar') {
+    showView('calendar');
+    renderCalendar();
   } else if (parts[0] === 'quiz' && parts[1]) {
     showView('quiz');
     renderQuiz(parts[1]);
@@ -553,6 +784,22 @@ function playChime() {
       osc.start(t);
       osc.stop(t + 0.4);
     });
+  } catch {}
+}
+
+function playTone(freq, duration = 0.12) {
+  try {
+    ensureAudio();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = freq;
+    const t = audioCtx.currentTime;
+    gain.gain.setValueAtTime(0.15, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t);
+    osc.stop(t + duration + 0.05);
   } catch {}
 }
 
@@ -764,7 +1011,7 @@ function renderQuiz(deckId) {
   $('quizSetup').hidden = false;
   $('quizPlay').hidden = true;
   $('quizDone').hidden = true;
-  $('quizDeck').innerHTML = state.decks.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  $('quizDeck').innerHTML = wsDecks().map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
   if (deckId && state.decks.some((d) => d.id === deckId)) $('quizDeck').value = deckId;
 }
 
@@ -783,6 +1030,8 @@ function startQuiz(deckId, count, minutes) {
     items,
     idx: 0,
     answers: [],
+    streak: 0,
+    comboXP: 0,
     endsAt: Date.now() + (minutes || 5) * 60000,
     timerId: null,
     done: false,
@@ -807,14 +1056,31 @@ function renderQuizPlay() {
       <span>${esc(option)}</span>
     </button>`).join('');
   $('quizNoteBtn').hidden = !card.note_id || !state.notes.some((note) => note.id === card.note_id);
+  updateQuizCombo();
   updateQuizTimer();
+}
+
+function updateQuizCombo() {
+  if (!quiz) return;
+  const combo = comboMultiplier(quiz.streak);
+  $('quizCombo').textContent = quiz.streak >= 3 ? `⚡ x${combo} combo · ${quiz.streak} in a row` : '';
 }
 
 function answerQuiz(index) {
   if (!quiz || quiz.done) return;
   const item = quiz.items[quiz.idx];
   const card = state.cards.find((c) => c.id === item.cardId);
-  quiz.answers.push({ cardId: card.id, correct: item.options[index] === card.answer });
+  const correct = item.options[index] === card.answer;
+  quiz.answers.push({ cardId: card.id, correct });
+  if (correct) {
+    quiz.streak += 1;
+    quiz.comboXP += xpForAnswer(false) * comboMultiplier(quiz.streak);
+    playTone(880);
+  } else {
+    quiz.streak = 0;
+    playTone(220, 0.2);
+  }
+  updateQuizCombo();
   quiz.idx += 1;
   if (quiz.idx >= quiz.items.length) finishQuiz();
   else renderQuizPlay();
@@ -851,7 +1117,7 @@ function finishQuiz() {
   });
   saveLocal();
   scheduleSync();
-  const gained = correctCount * xpForAnswer(false);
+  const gained = quiz.comboXP || correctCount * xpForAnswer(false);
   if (gained) addXp(gained);
   $('quizPlay').hidden = true;
   $('quizSetup').hidden = true;
@@ -869,6 +1135,247 @@ function finishQuiz() {
     </div>`).join('');
 }
 
+let cardModalDeckId = null;
+let cardModalNoteId = null;
+
+function openCardModal(deckId, noteId = null) {
+  if (!deckId) return toast('Create a deck first.', 'error');
+  cardModalDeckId = deckId;
+  cardModalNoteId = noteId;
+  $('cardModalForm').reset();
+  $('cardModal').hidden = false;
+  $('modalCardQ').focus();
+}
+
+function closeCardModal() {
+  $('cardModal').hidden = true;
+}
+
+function startCram(deckIds, label) {
+  const ids = Array.isArray(deckIds) ? deckIds : [deckIds];
+  const cards = state.cards.filter((c) => ids.includes(c.deck_id));
+  if (!cards.length) return toast('No cards pinned here to cram.', 'error');
+  const weak = shuffle(cards.filter((c) => c.lapses > 0));
+  const rest = shuffle(cards.filter((c) => !c.lapses));
+  review = {
+    queue: [...weak, ...rest].map((c) => c.id),
+    idx: 0,
+    deckId: null,
+    deckName: label,
+    streak: 0,
+    bestStreak: 0,
+    stats: { good: 0, again: 0 },
+    answered: false,
+    hadWrong: false,
+    drill: false,
+    cram: true,
+    score: 0,
+    xpEarned: 0,
+    endsAt: null,
+    timerId: null,
+  };
+  showView('review');
+  $('reviewSession').hidden = false;
+  $('reviewDone').hidden = true;
+  renderReviewCard();
+}
+
+function trackerPacing(item) {
+  const deckIds = item.pinned_deck_ids || [];
+  const cards = state.cards.filter((c) => deckIds.includes(c.deck_id));
+  const due = dueCards(cards).length;
+  const fresh = cards.filter((c) => !c.reps).length;
+  const daysUntil = daysUntilDate(item.due_at);
+  return { ...examPacing({ due, fresh, daysUntil: daysUntil ?? 0 }), daysUntil, cards: cards.length };
+}
+
+function defaultChecklist(kind) {
+  return kind === 'assignment'
+    ? ['Outline', 'Draft', 'Proofread'].map((text) => ({ id: uid(), text, done: false }))
+    : ['Revise notes', 'Drill weak cards', 'Final review'].map((text) => ({ id: uid(), text, done: false }));
+}
+
+function renderTracker() {
+  const labels = workspaceLabels();
+  $('trackerTitle').textContent = labels.tracker;
+  $('trackerKind').innerHTML = `<option value="exam">${labels.exam}</option><option value="assignment">${labels.assignment}</option>`;
+  $('newTrackerBtn').textContent = `＋ ${labels.newItem}`;
+  const items = wsTracker().sort((a, b) => new Date(a.due_at || 0) - new Date(b.due_at || 0));
+  $('emptyTracker').hidden = items.length > 0;
+  $('trackerGrid').innerHTML = items.map((item) => {
+    const pacing = trackerPacing(item);
+    const days = daysUntilDate(item.due_at);
+    const kindLabel = item.kind === 'assignment' ? labels.assignment : labels.exam;
+    const pinnedDecks = (item.pinned_deck_ids || []).map((id) => state.decks.find((d) => d.id === id)).filter(Boolean);
+    const pinnedNotes = (item.pinned_note_ids || []).map((id) => state.notes.find((n) => n.id === id)).filter(Boolean);
+    const chips = [
+      ...pinnedDecks.map((d) => `<span class="pin-chip">📚 ${esc(d.name)} <button type="button" data-untrack="deck" data-id="${d.id}" data-item="${item.id}" aria-label="Unpin deck">✕</button></span>`),
+      ...pinnedNotes.map((n) => `<span class="pin-chip">📝 ${esc(n.title || 'Untitled note')} <button type="button" data-untrack="note" data-id="${n.id}" data-item="${item.id}" aria-label="Unpin note">✕</button></span>`),
+    ].join('');
+    const checklist = (item.checklist_json || []).map((entry) => `
+      <li class="${entry.done ? 'done' : ''}">
+        <input type="checkbox" ${entry.done ? 'checked' : ''} data-check="${entry.id}" data-item="${item.id}" id="check-${entry.id}">
+        <label for="check-${entry.id}"><span>${esc(entry.text)}</span></label>
+      </li>`).join('');
+    return `
+      <article class="bento-card tracker-card">
+        <div class="bento-tag">${esc(kindLabel.toUpperCase())}</div>
+        <h3>${esc(item.title)}</h3>
+        <span class="deck-meta">Due ${item.due_at ? new Date(item.due_at).toLocaleDateString() : '—'} · ${days === null ? '' : days === 0 ? 'today' : `${days}d left`}</span>
+        <span class="deck-meta">
+          <span class="status-chip ${pacing.status}">${pacing.status === 'on-track' ? 'On Track' : pacing.status === 'behind' ? 'Slightly Behind' : 'Cram Alert'}</span>
+          ${pacing.cards ? `${pacing.perDay} cards/day · interval cap ${pacing.cap}d · ${pacing.cards} cards pinned` : 'Pin decks to see pacing'}
+        </span>
+        ${chips ? `<div class="pin-row">${chips}</div>` : ''}
+        ${checklist ? `<ul class="checklist">${checklist}</ul>` : ''}
+        <div class="deck-actions">
+          <button type="button" class="btn btn-secondary" data-track-action="pin" data-item="${item.id}">📌 Pin decks &amp; notes</button>
+          ${cramWindowAvailable(days) && pacing.cards ? `<button type="button" class="btn btn-primary" data-track-action="cram" data-item="${item.id}">Start Final Review</button>` : ''}
+          <button type="button" class="btn btn-ghost" data-track-action="focus" data-item="${item.id}">⏱ Focus</button>
+          <button type="button" class="btn btn-ghost" data-track-action="add-check" data-item="${item.id}">＋ Sub-task</button>
+          <button type="button" class="btn btn-ghost" data-track-action="delete" data-item="${item.id}">Delete</button>
+        </div>
+      </article>`;
+  }).join('');
+}
+
+function touchTrackerItem(item) {
+  item.updated_at = nowIso();
+  saveLocal();
+  scheduleSync();
+}
+
+async function pinTrackerItem(item) {
+  const options = [
+    ...wsDecks().map((d) => ({ label: `📚 Deck: ${d.name}`, value: `deck:${d.id}` })),
+    ...wsNotes().map((n) => ({ label: `📝 Note: ${n.title || 'Untitled note'}`, value: `note:${n.id}` })),
+  ];
+  if (!options.length) return toast('Create a deck or note first.', 'error');
+  const selected = await askSelect(`Pin to ${item.title}`, options, { multiple: true });
+  for (const value of selected) {
+    const [kind, id] = value.split(':');
+    if (kind === 'deck') item.pinned_deck_ids = [...new Set([...(item.pinned_deck_ids || []), id])];
+    if (kind === 'note') item.pinned_note_ids = [...new Set([...(item.pinned_note_ids || []), id])];
+  }
+  touchTrackerItem(item);
+  renderTracker();
+}
+
+let calCursor = new Date();
+calCursor.setDate(1);
+
+function calendarEventsForDay(day) {
+  const key = dateKey(day);
+  const events = wsEvents()
+    .filter((e) => dateKey(new Date(e.start_at)) === key)
+    .map((e) => ({ ...e, kind: 'event' }));
+  for (const item of wsTracker()) {
+    if (item.due_at && dateKey(new Date(item.due_at)) === key) {
+      events.push({ id: `tracker:${item.id}`, title: `📌 ${item.title} (due)`, category: 'deadline', start_at: item.due_at, kind: 'tracker' });
+    }
+  }
+  return events.sort((a, b) => new Date(a.start_at) - new Date(b.start_at));
+}
+
+function renderCalendarDraggables() {
+  $('calendarDraggables').innerHTML = [
+    ...wsDecks().map((d) => `<div class="calendar-chip" draggable="true" data-drag="deck:${d.id}">📚 ${esc(d.name)}</div>`),
+    ...wsTracker().map((t) => `<div class="calendar-chip" draggable="true" data-drag="tracker:${t.id}">📌 ${esc(t.title)}</div>`),
+  ].join('') || '<p class="muted" style="font-size:0.8rem;">No decks or tracker items yet.</p>';
+}
+
+function renderCalendar() {
+  const year = calCursor.getFullYear();
+  const month = calCursor.getMonth();
+  $('calLabel').textContent = calCursor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  renderCalendarDraggables();
+  const startDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cellCount = Math.ceil((startDay + daysInMonth) / 7) * 7;
+  const todayKey = dateKey(new Date());
+  const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const cells = dow.map((d) => `<div class="calendar-dow">${d}</div>`).join('');
+  let days = '';
+  for (let i = 0; i < cellCount; i++) {
+    const day = new Date(year, month, 1 - startDay + i);
+    const key = dateKey(day);
+    const classes = ['calendar-day'];
+    if (day.getMonth() !== month) classes.push('other');
+    if (key === todayKey) classes.push('today');
+    const events = calendarEventsForDay(day);
+    days += `
+      <div class="${classes.join(' ')}" data-date="${key}">
+        <span class="calendar-day-num">${day.getDate()}</span>
+        ${events.map((e) => `<div class="calendar-event ${e.category}" ${e.kind === 'event' ? `data-event="${e.id}"` : 'data-tracker-link="1"'}>${esc(e.title)}</div>`).join('')}
+      </div>`;
+  }
+  $('calendarGrid').innerHTML = cells + days;
+}
+
+function addStudyBlock(from, dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const start = new Date(y, m - 1, d, 16, 0);
+  let title;
+  let trackerItemId = null;
+  if (from.startsWith('deck:')) {
+    const deck = state.decks.find((dc) => dc.id === from.slice(5));
+    if (!deck) return;
+    title = `Study: ${deck.name}`;
+  } else {
+    const item = state.tracker.find((t) => t.id === from.slice(8));
+    if (!item) return;
+    title = item.title;
+    trackerItemId = item.id;
+  }
+  state.events.push({
+    id: uid(),
+    workspace_id: state.activeWorkspaceId,
+    tracker_item_id: trackerItemId,
+    category: 'study',
+    title,
+    start_at: start.toISOString(),
+    end_at: new Date(start.getTime() + 50 * 60000).toISOString(),
+    rrule: null,
+    reminder_mins: 15,
+    created_at: nowIso(),
+    updated_at: nowIso(),
+  });
+  saveLocal();
+  scheduleSync();
+  renderCalendar();
+  toast(`Study block added on ${start.toLocaleDateString()} at 16:00 (50 min).`);
+}
+
+function getSnoozes() {
+  try { return JSON.parse(localStorage.getItem(LS_SNOOZES) || '{}'); } catch { return {}; }
+}
+
+function getNotified() {
+  try { return new Set(JSON.parse(localStorage.getItem(LS_NOTIFIED) || '[]')); } catch { return new Set(); }
+}
+
+function markNotified(key) {
+  const set = getNotified();
+  set.add(key);
+  localStorage.setItem(LS_NOTIFIED, JSON.stringify([...set].slice(-200)));
+}
+
+let activeReminderEvent = null;
+
+function checkReminders() {
+  const due = remindersDue(wsEvents(), Date.now(), 15, getSnoozes())
+    .filter((e) => !getNotified().has(`${e.id}:${e.start_at}`));
+  if (!due.length) return;
+  const event = due[0];
+  for (const e of due) markNotified(`${e.id}:${e.start_at}`);
+  activeReminderEvent = event;
+  playChime();
+  notify('Study session soon', event.title);
+  const time = new Date(event.start_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  $('reminderText').textContent = `⏰ ${event.title} starts at ${time} — ${event.reminder_mins ?? 15}-minute heads-up.`;
+  $('reminderBanner').hidden = false;
+}
+
 function buildCommands() {
   const cmds = [
     { label: 'Go to Library', run: () => { location.hash = '#/'; } },
@@ -877,12 +1384,25 @@ function buildCommands() {
     { label: 'Drill weak cards (60s speed round)', run: () => { location.hash = '#/review/weak/drill'; } },
     { label: 'Focus timer', run: () => { location.hash = '#/focus'; } },
     { label: 'My notes', run: () => { location.hash = '#/notes'; } },
+    { label: 'New note', run: () => { location.hash = '#/notes'; createNote(); } },
+    { label: 'Go to Tracker', run: () => { location.hash = '#/tracker'; } },
+    { label: 'Go to Calendar', run: () => { location.hash = '#/calendar'; } },
     { label: 'New deck', run: () => { location.hash = '#/'; $('newDeckForm').hidden = false; $('newDeckName').focus(); } },
   ];
-  for (const d of state.decks) {
+  for (const d of wsDecks()) {
     cmds.push({ label: `Open deck: ${d.name}`, run: () => { location.hash = `#/deck/${d.id}`; } });
     cmds.push({ label: `Review deck: ${d.name}`, run: () => { location.hash = `#/review/${d.id}`; } });
     cmds.push({ label: `Quiz deck: ${d.name}`, run: () => { location.hash = `#/quiz/${d.id}`; } });
+    cmds.push({ label: `Cram deck (no date changes): ${d.name}`, run: () => { location.hash = `#/review/${d.id}/cram`; } });
+  }
+  for (const n of wsNotes()) {
+    cmds.push({ label: `Open note: ${n.title || 'Untitled note'}`, run: () => { location.hash = `#/notes/${n.id}`; } });
+  }
+  for (const t of wsTracker()) {
+    cmds.push({ label: `Tracker: ${t.title}`, run: () => { location.hash = '#/tracker'; } });
+  }
+  for (const e of wsEvents()) {
+    cmds.push({ label: `Calendar: ${e.title}`, run: () => { location.hash = '#/calendar'; } });
   }
   cmds.push({ label: 'Log out', run: () => { supabase.auth.signOut().then(() => { location.href = 'auth.html'; }); } });
   return cmds;
@@ -985,6 +1505,7 @@ function showNotes(selectId = currentNoteId, paragraphIndex = null) {
   }
   renderSidebar();
   renderNotes(selectId);
+  updateNotesBackdrop();
   if (paragraphIndex !== null) {
     focusNoteParagraph(paragraphIndex, pendingNoteAnchor);
     pendingNoteAnchor = '';
@@ -992,13 +1513,15 @@ function showNotes(selectId = currentNoteId, paragraphIndex = null) {
 }
 
 function renderNotes(selectId) {
-  currentNoteId = selectId || (state.notes[0] ? state.notes[0].id : null);
+  const notes = wsNotes();
+  currentNoteId = selectId || (notes[0] ? notes[0].id : null);
   renderNoteList();
   renderNoteEditor();
 }
 
 function renderNoteList() {
-  const visible = currentFolder ? state.notes.filter((n) => (n.folder || '') === currentFolder) : state.notes;
+  const notes = wsNotes();
+  const visible = currentFolder ? notes.filter((n) => (n.folder || '') === currentFolder) : notes;
   $('notesList').innerHTML = visible.length
     ? visible.map((n) => `
       <button type="button" class="note-item ${n.id === currentNoteId ? 'active' : ''}" data-note="${n.id}">
@@ -1008,16 +1531,85 @@ function renderNoteList() {
     : '<p class="muted">No notes yet — create your first note.</p>';
 }
 
+function syncLinkedCards(note) {
+  const content = note.content || '';
+  let changed = false;
+  for (const card of state.cards.filter((c) => c.note_id === note.id && c.note_anchor)) {
+    if (content.includes(card.note_anchor)) continue;
+    const range = noteParagraphRange(content, card.note_paragraph || 0);
+    const line = content.slice(range.start, range.end).split('\n').find((l) => l.includes('::'));
+    const parsed = line ? parseInlineCard(line) : null;
+    if (parsed && (parsed.question !== card.question || parsed.answer !== card.answer)) {
+      card.question = parsed.question;
+      card.answer = parsed.answer;
+      card.note_anchor = line.trim();
+      card.updated_at = nowIso();
+      changed = true;
+    }
+  }
+  if (changed) {
+    saveLocal();
+    scheduleSync();
+  }
+}
+
+function renderBreadcrumbs(note) {
+  const trail = [];
+  let cursor = note;
+  while (cursor) {
+    trail.unshift(cursor);
+    cursor = state.notes.find((n) => n.id === cursor.parent_note_id);
+  }
+  const parts = ['<button type="button" data-crumb="root">Notes</button>'];
+  trail.forEach((n, i) => {
+    if (i < trail.length - 1) parts.push(`<button type="button" data-crumb="${n.id}">${esc(n.title || 'Untitled note')}</button>`);
+    else parts.push(`<span>${esc(n.title || 'Untitled note')}</span>`);
+  });
+  $('noteBreadcrumbs').innerHTML = parts.join('<span>/</span>');
+  $('noteBreadcrumbs').hidden = false;
+  $('notePinBtn').hidden = false;
+}
+
+function renderLinkedPages(note) {
+  const linkTitles = parsePageLinks(note.content || '');
+  const children = wsNotes().filter((n) => n.parent_note_id === note.id);
+  const chips = [];
+  for (const title of linkTitles) {
+    chips.push(`<button type="button" class="linked-page-chip" data-page="${esc(title)}">[[ ${esc(title)} ]]</button>`);
+  }
+  for (const child of children) {
+    if (linkTitles.some((t) => t.toLowerCase() === (child.title || '').toLowerCase())) continue;
+    chips.push(`<button type="button" class="linked-page-chip" data-page="${esc(child.title || 'Untitled note')}">[[ ${esc(child.title || 'Untitled note')} ]]</button>`);
+  }
+  $('linkedPages').innerHTML = chips.join('');
+  $('linkedPages').hidden = chips.length === 0;
+}
+
+let zenOn = false;
+
+function setZen(on) {
+  zenOn = on;
+  $('notesPage').classList.toggle('zen', on);
+  setSidebarOpen(on ? false : window.innerWidth >= 900);
+}
+
 function renderNoteEditor() {
   const note = state.notes.find((n) => n.id === currentNoteId);
   $('noteEditor').hidden = !note;
   $('notesEmpty').hidden = Boolean(note);
-  if (!note) return;
+  if (!note) {
+    $('noteBreadcrumbs').hidden = true;
+    $('notePinBtn').hidden = true;
+    $('linkedPages').hidden = true;
+    return;
+  }
   $('noteTitle').value = note.title;
   $('noteContent').value = note.content;
   $('noteFolder').value = note.folder || '';
   inlineCardDraft = null;
   $('inlineCardPreview').hidden = true;
+  renderBreadcrumbs(note);
+  renderLinkedPages(note);
 }
 
 function inlineLineAtCursor() {
@@ -1091,13 +1683,14 @@ function createClozeFromSelection() {
 }
 
 function renderNoteDeckSelect() {
-  $('noteDeck').innerHTML = state.decks.length
-    ? state.decks.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')
+  const decks = wsDecks();
+  $('noteDeck').innerHTML = decks.length
+    ? decks.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')
     : '<option value="">Create a deck first</option>';
 }
 
-function createNote() {
-  const note = { id: uid(), title: 'Untitled note', content: '', folder: currentFolder, created_at: nowIso(), updated_at: nowIso() };
+function createNote(parentNoteId = null, title = 'Untitled note') {
+  const note = { id: uid(), workspace_id: state.activeWorkspaceId, parent_note_id: parentNoteId, title, content: '', folder: currentFolder, created_at: nowIso(), updated_at: nowIso() };
   state.notes.unshift(note);
   saveLocal();
   scheduleNotesSync();
@@ -1123,10 +1716,11 @@ function deleteNote(id) {
 }
 
 function renderFolders() {
-  const folders = [...new Set(state.notes.map((n) => n.folder).filter(Boolean))].sort();
+  const notes = wsNotes();
+  const folders = [...new Set(notes.map((n) => n.folder).filter(Boolean))].sort();
   $('foldersList').innerHTML = [
-    `<button type="button" class="folder-item ${currentFolder === '' ? 'active' : ''}" data-folder="">All notes <span>${state.notes.length}</span></button>`,
-    ...folders.map((f) => `<button type="button" class="folder-item ${currentFolder === f ? 'active' : ''}" data-folder="${esc(f)}">${esc(f)} <span>${state.notes.filter((n) => n.folder === f).length}</span></button>`),
+    `<button type="button" class="folder-item ${currentFolder === '' ? 'active' : ''}" data-folder="">All notes <span>${notes.length}</span></button>`,
+    ...folders.map((f) => `<button type="button" class="folder-item ${currentFolder === f ? 'active' : ''}" data-folder="${esc(f)}">${esc(f)} <span>${notes.filter((n) => n.folder === f).length}</span></button>`),
   ].join('');
   $('folderOptions').innerHTML = folders.map((f) => `<option value="${esc(f)}">`).join('');
 }
@@ -1136,9 +1730,21 @@ function renderSidebar() {
   renderNoteList();
 }
 
+const notesBackdrop = document.createElement('div');
+notesBackdrop.style.cssText = 'position:fixed;inset:0;z-index:40;background:rgba(17,24,39,0.25);display:none;';
+document.body.appendChild(notesBackdrop);
+notesBackdrop.addEventListener('click', () => setSidebarOpen(false));
+
+function updateNotesBackdrop() {
+  const sidebarOpen = !$('notesSidebar').classList.contains('hidden');
+  const visible = sidebarOpen && window.innerWidth < 900 && !$('viewNotes').hidden;
+  notesBackdrop.style.display = visible ? 'block' : 'none';
+}
+
 function setSidebarOpen(open) {
   $('notesSidebar').classList.toggle('hidden', !open);
   $('notesPage').classList.toggle('with-sidebar', open);
+  updateNotesBackdrop();
 }
 
 function renderNoteGenerated() {
@@ -1155,7 +1761,7 @@ function renderNoteGenerated() {
   $('noteAddGeneratedBtn').textContent = `Add ${noteGenerated.length} card${noteGenerated.length === 1 ? '' : 's'} to deck`;
 }
 
-$('newNoteBtn').addEventListener('click', createNote);
+$('newNoteBtn').addEventListener('click', () => createNote());
 $('inlineCardBtn').addEventListener('click', createInlineCard);
 
 $('notesList').addEventListener('click', (e) => {
@@ -1188,7 +1794,14 @@ $('noteTitle').addEventListener('input', () => {
 });
 
 $('noteContent').addEventListener('input', () => {
-  if (currentNoteId) updateNote(currentNoteId, { content: $('noteContent').value });
+  if (currentNoteId) {
+    updateNote(currentNoteId, { content: $('noteContent').value });
+    const note = state.notes.find((n) => n.id === currentNoteId);
+    if (note) {
+      syncLinkedCards(note);
+      renderLinkedPages(note);
+    }
+  }
   updateInlineCardPreview();
 });
 
@@ -1211,32 +1824,42 @@ $('noteDeleteBtn').addEventListener('click', () => {
   if (!note) return;
   if (!confirm(`Delete note "${note.title || 'Untitled note'}"?`)) return;
   deleteNote(currentNoteId);
-  currentNoteId = state.notes[0] ? state.notes[0].id : null;
+  currentNoteId = wsNotes()[0] ? wsNotes()[0].id : null;
   renderSidebar();
   renderNoteEditor();
 });
 
 $('noteManualBtn').addEventListener('click', () => {
-  $('noteManualForm').hidden = !$('noteManualForm').hidden;
+  openCardModal($('noteDeck').value, currentNoteId);
 });
 
-$('noteManualForm').addEventListener('submit', (e) => {
+$('deckAddCardBtn').addEventListener('click', () => {
+  const deckId = location.hash.replace(/^#\//, '').split('/')[1];
+  openCardModal(deckId);
+});
+
+$('cardModalForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const deckId = $('noteDeck').value;
-  if (!deckId) return toast('Create a deck first.', 'error');
   const card = {
-    type: $('noteCardType').value,
-    question: $('noteCardQ').value.trim(),
-    answer: $('noteCardA').value.trim(),
+    type: $('modalCardType').value,
+    question: $('modalCardQ').value.trim(),
+    answer: $('modalCardA').value.trim(),
   };
   if (!card.question || !card.answer) return;
-  Object.assign(card, noteSourceForCard(card, state.notes.find((n) => n.id === currentNoteId)));
-  addCards(deckId, [card]);
-  $('noteCardQ').value = '';
-  $('noteCardA').value = '';
-  $('noteManualForm').hidden = true;
-  const deck = state.decks.find((d) => d.id === deckId);
+  if (cardModalNoteId) {
+    Object.assign(card, noteSourceForCard(card, state.notes.find((n) => n.id === cardModalNoteId)));
+  }
+  addCards(cardModalDeckId, [card]);
+  closeCardModal();
+  const deck = state.decks.find((d) => d.id === cardModalDeckId);
   toast(`Card added to "${deck ? deck.name : 'deck'}".`);
+  if (!$('viewDeck').hidden) renderDeck(cardModalDeckId);
+});
+
+$('cardModalCancel').addEventListener('click', closeCardModal);
+
+$('cardModal').addEventListener('click', (e) => {
+  if (e.target === $('cardModal')) closeCardModal();
 });
 
 $('noteAiBtn').addEventListener('click', async () => {
@@ -1305,7 +1928,7 @@ $('quizOptions').addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (!$('cmdOverlay').hidden) return;
   if ($('viewQuiz').hidden || !quiz || quiz.done) return;
-  if (['1', '2', '3'].includes(e.key)) {
+  if (['1', '2', '3', '4'].includes(e.key)) {
     const btn = $('quizOptions').querySelector(`.choice-btn[data-key="${e.key}"]`);
     if (btn) answerQuiz(Number(btn.dataset.index));
   }
@@ -1399,9 +2022,18 @@ $('generateBtn').addEventListener('click', async () => {
   try {
     let cards;
     let usedFallback = false;
+    const chunks = chunkText(text);
     try {
-      const data = await callFunction({ action: 'generate', text, count: 8 });
-      cards = parseGeneratedCards(data);
+      if (chunks.length > 1) {
+        cards = [];
+        for (const chunk of chunks.slice(0, 6)) {
+          const data = await callFunction({ action: 'generate', text: chunk, count: 8 });
+          cards.push(...parseGeneratedCards(data));
+        }
+      } else {
+        const data = await callFunction({ action: 'generate', text, count: 8 });
+        cards = parseGeneratedCards(data);
+      }
     } catch (err) {
       cards = generateLocalCards(text, 8);
       if (!cards.length) throw err;
@@ -1472,28 +2104,14 @@ $('ytBtn').addEventListener('click', async () => {
     $('ingestText').value = ($('ingestText').value + '\n\n' + data.text).trim();
     toast('Transcript fetched — edit and generate.');
   } catch (err) {
-    toast(err.message, 'error');
+    toast(`Could not fetch a transcript for this video — captions may be disabled. (${err.message})`, 'error');
   } finally {
     $('ytBtn').disabled = false;
     $('ytBtn').textContent = 'Fetch transcript';
   }
 });
 
-$('addCardForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const parts = location.hash.replace(/^#\//, '').split('/');
-  const deckId = parts[1];
-  const card = {
-    type: $('newCardType').value,
-    question: $('newCardQ').value.trim(),
-    answer: $('newCardA').value.trim(),
-  };
-  if (!deckId || !card.question || !card.answer) return;
-  addCards(deckId, [card]);
-  $('newCardQ').value = '';
-  $('newCardA').value = '';
-  renderDeck(deckId);
-});
+
 
 $('cardList').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-delete-card]');
@@ -1542,13 +2160,301 @@ $('reviewNextBtn').addEventListener('click', nextReviewCard);
 document.addEventListener('keydown', (e) => {
   if (!$('cmdOverlay').hidden) return;
   if ($('viewReview').hidden || !review) return;
-  if (['1', '2', '3'].includes(e.key)) {
+  if (['1', '2', '3', '4'].includes(e.key)) {
     const btn = $('reviewOptions').querySelector(`.choice-btn[data-key="${e.key}"]`);
     if (btn) chooseOption(btn);
   } else if ((e.key === 'Enter' || e.code === 'Space') && review.answered) {
     e.preventDefault();
     nextReviewCard();
   }
+});
+
+$('workspaceSelect').addEventListener('change', (e) => switchWorkspace(e.target.value));
+
+$('newTrackerBtn').addEventListener('click', () => {
+  $('trackerForm').hidden = !$('trackerForm').hidden;
+});
+
+$('cancelTrackerBtn').addEventListener('click', () => { $('trackerForm').hidden = true; });
+
+$('trackerForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const title = $('trackerTitleInput').value.trim();
+  const due = $('trackerDue').value;
+  if (!title || !due) return;
+  const kind = $('trackerKind').value;
+  const item = {
+    id: uid(),
+    workspace_id: state.activeWorkspaceId,
+    kind,
+    title,
+    due_at: new Date(`${due}T23:59:00`).toISOString(),
+    pinned_deck_ids: [],
+    pinned_note_ids: [],
+    checklist_json: defaultChecklist(kind),
+    created_at: nowIso(),
+    updated_at: nowIso(),
+  };
+  state.tracker.push(item);
+  saveLocal();
+  scheduleSync();
+  $('trackerTitleInput').value = '';
+  $('trackerDue').value = '';
+  $('trackerForm').hidden = true;
+  renderTracker();
+  toast(`${item.title} added to ${workspaceLabels().tracker}.`);
+});
+
+$('trackerGrid').addEventListener('click', async (e) => {
+  const untrack = e.target.closest('[data-untrack]');
+  if (untrack) {
+    const item = state.tracker.find((t) => t.id === untrack.dataset.item);
+    if (!item) return;
+    if (untrack.dataset.untrack === 'deck') item.pinned_deck_ids = (item.pinned_deck_ids || []).filter((id) => id !== untrack.dataset.id);
+    else item.pinned_note_ids = (item.pinned_note_ids || []).filter((id) => id !== untrack.dataset.id);
+    touchTrackerItem(item);
+    renderTracker();
+    return;
+  }
+  const btn = e.target.closest('[data-track-action]');
+  if (!btn) return;
+  const item = state.tracker.find((t) => t.id === btn.dataset.item);
+  if (!item) return;
+  const action = btn.dataset.trackAction;
+  if (action === 'pin') return pinTrackerItem(item);
+  if (action === 'cram') {
+    const deckIds = item.pinned_deck_ids || [];
+    return startCram(deckIds, `Final review: ${item.title}`);
+  }
+  if (action === 'focus') {
+    location.hash = '#/focus';
+    return toast(`Focus timer ready — plan your ${item.title} session.`);
+  }
+  if (action === 'add-check') {
+    const text = prompt('Sub-task:', '');
+    if (!text) return;
+    item.checklist_json = [...(item.checklist_json || []), { id: uid(), text: text.trim(), done: false }];
+    touchTrackerItem(item);
+    renderTracker();
+    return;
+  }
+  if (action === 'delete') {
+    if (!confirm(`Delete "${item.title}"?`)) return;
+    state.tracker = state.tracker.filter((t) => t.id !== item.id);
+    saveLocal();
+    if (state.session) supabase.from('tracker_items').update({ deleted_at: nowIso() }).eq('id', item.id).then(() => {});
+    renderTracker();
+  }
+});
+
+$('trackerGrid').addEventListener('change', (e) => {
+  const checkbox = e.target.closest('[data-check]');
+  if (!checkbox) return;
+  const item = state.tracker.find((t) => t.id === checkbox.dataset.item);
+  if (!item) return;
+  item.checklist_json = (item.checklist_json || []).map((entry) =>
+    entry.id === checkbox.dataset.check ? { ...entry, done: checkbox.checked } : entry);
+  touchTrackerItem(item);
+  renderTracker();
+});
+
+$('notePinBtn').addEventListener('click', async () => {
+  const note = state.notes.find((n) => n.id === currentNoteId);
+  if (!note) return;
+  const items = wsTracker();
+  if (!items.length) return toast(`Create a ${workspaceLabels().exam.toLowerCase()} or ${workspaceLabels().assignment.toLowerCase()} in Tracker first.`, 'error');
+  const choice = await askSelect('Pin note to…', items.map((t) => ({
+    label: `${t.title} (due ${t.due_at ? new Date(t.due_at).toLocaleDateString() : 'no date'})`,
+    value: t.id,
+  })));
+  if (!choice) return;
+  const item = state.tracker.find((t) => t.id === choice);
+  if (!item) return;
+  item.pinned_note_ids = [...new Set([...(item.pinned_note_ids || []), note.id])];
+  touchTrackerItem(item);
+  toast(`Note pinned to "${item.title}".`);
+});
+
+$('linkedPages').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-page]');
+  if (!btn) return;
+  const title = btn.dataset.page;
+  const existing = wsNotes().find((n) => (n.title || '').toLowerCase() === title.toLowerCase());
+  if (existing) {
+    currentNoteId = existing.id;
+    renderNoteList();
+    renderNoteEditor();
+    return;
+  }
+  createNote(currentNoteId, title);
+});
+
+$('noteBreadcrumbs').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-crumb]');
+  if (!btn) return;
+  if (btn.dataset.crumb === 'root') {
+    currentNoteId = null;
+    renderNotes(null);
+    return;
+  }
+  currentNoteId = btn.dataset.crumb;
+  renderNoteList();
+  renderNoteEditor();
+});
+
+$('zenToggleBtn').addEventListener('click', () => setZen(!zenOn));
+
+$('newEventBtn').addEventListener('click', () => { $('eventForm').hidden = !$('eventForm').hidden; });
+
+$('cancelEventBtn').addEventListener('click', () => { $('eventForm').hidden = true; });
+
+$('eventForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const title = $('eventTitle').value.trim();
+  const date = $('eventDate').value;
+  if (!title || !date) return;
+  const start = new Date(`${date}T${$('eventStart').value || '16:00'}:00`);
+  const minutes = Number($('eventDuration').value) || 50;
+  state.events.push({
+    id: uid(),
+    workspace_id: state.activeWorkspaceId,
+    tracker_item_id: null,
+    category: $('eventCategory').value,
+    title,
+    start_at: start.toISOString(),
+    end_at: new Date(start.getTime() + minutes * 60000).toISOString(),
+    rrule: null,
+    reminder_mins: Number($('eventReminder').value),
+    created_at: nowIso(),
+    updated_at: nowIso(),
+  });
+  saveLocal();
+  scheduleSync();
+  $('eventTitle').value = '';
+  $('eventForm').hidden = true;
+  calCursor = new Date(start);
+  calCursor.setDate(1);
+  renderCalendar();
+  toast(`Event "${title}" added.`);
+});
+
+$('icsExportBtn').addEventListener('click', () => {
+  const events = wsEvents();
+  if (!events.length) return toast('No calendar events to export yet.', 'error');
+  const blob = new Blob([buildIcs(events)], { type: 'text/calendar' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'airzo-calendar.ics';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+$('calPrevBtn').addEventListener('click', () => {
+  calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1);
+  renderCalendar();
+});
+
+$('calNextBtn').addEventListener('click', () => {
+  calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() + 1, 1);
+  renderCalendar();
+});
+
+$('calendarDraggables').addEventListener('dragstart', (e) => {
+  const chip = e.target.closest('[data-drag]');
+  if (!chip) return;
+  e.dataTransfer.setData('text/plain', chip.dataset.drag);
+});
+
+$('calendarGrid').addEventListener('dragover', (e) => {
+  const day = e.target.closest('.calendar-day');
+  if (!day) return;
+  e.preventDefault();
+  day.classList.add('drop-target');
+});
+
+$('calendarGrid').addEventListener('dragleave', (e) => {
+  const day = e.target.closest('.calendar-day');
+  if (day) day.classList.remove('drop-target');
+});
+
+$('calendarGrid').addEventListener('drop', (e) => {
+  const day = e.target.closest('.calendar-day');
+  if (!day) return;
+  e.preventDefault();
+  day.classList.remove('drop-target');
+  const data = e.dataTransfer.getData('text/plain');
+  if (data) addStudyBlock(data, day.dataset.date);
+});
+
+$('calendarGrid').addEventListener('click', (e) => {
+  const eventEl = e.target.closest('[data-event]');
+  if (eventEl) {
+    const event = state.events.find((ev) => ev.id === eventEl.dataset.event);
+    if (!event) return;
+    if (event.category === 'study') {
+      const minutes = Math.max(1, Math.round((new Date(event.end_at) - new Date(event.start_at)) / 60000) || 50);
+      location.hash = '#/focus';
+      startFocusSession(minutes);
+    } else {
+      toast(`${event.title} · ${new Date(event.start_at).toLocaleString()}`);
+    }
+    return;
+  }
+  if (e.target.closest('[data-tracker-link]')) location.hash = '#/tracker';
+});
+
+$('reminderEarlyBtn').addEventListener('click', () => {
+  const event = activeReminderEvent;
+  $('reminderBanner').hidden = true;
+  if (!event) return;
+  if (event.category === 'study') {
+    const minutes = Math.max(1, Math.round((new Date(event.end_at) - new Date(event.start_at)) / 60000) || 50);
+    location.hash = '#/focus';
+    startFocusSession(minutes);
+  } else if (event.tracker_item_id) {
+    location.hash = '#/tracker';
+  } else {
+    location.hash = '#/calendar';
+  }
+});
+
+$('reminderSnoozeBtn').addEventListener('click', () => {
+  if (activeReminderEvent) {
+    const snoozes = getSnoozes();
+    snoozes[activeReminderEvent.id] = Date.now() + 10 * 60000;
+    localStorage.setItem(LS_SNOOZES, JSON.stringify(snoozes));
+  }
+  $('reminderBanner').hidden = true;
+});
+
+$('reminderDismissBtn').addEventListener('click', () => { $('reminderBanner').hidden = true; });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('viewNotes').hidden && !$('notesSidebar').classList.contains('hidden')) {
+    setSidebarOpen(false);
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key === '\\' && !$('viewNotes').hidden) {
+    e.preventDefault();
+    setZen(!zenOn);
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (focusSession) tickFocus();
+  if (quiz && !quiz.done) tickQuiz();
+  if (review?.drill) tickWeakDrill();
+});
+
+window.addEventListener('beforeunload', (e) => {
+  if ((quiz && !quiz.done) || focusSession) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+window.addEventListener('blur', () => {
+  if (state.session) syncAllNow();
 });
 
 window.addEventListener('hashchange', route);
@@ -1629,9 +2535,12 @@ async function initApp() {
   state.activity = activity;
   localStorage.setItem('airzo.activity', JSON.stringify(activity));
   loadLocal();
-  route();
   await pullMerge();
+  ensureWorkspace();
   route();
+  setInterval(checkReminders, 20000);
+  checkReminders();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
 initApp();

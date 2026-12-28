@@ -300,6 +300,134 @@ export function paragraphIndexAt(content, position) {
   return before.split(/\n{2,}/).length - 1;
 }
 
+export function normalizeText(text) {
+  return String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+export function cardHash(card) {
+  return `${normalizeText(card.question)}::${normalizeText(card.answer)}`;
+}
+
+export function dedupeNewCards(existingCards, newCards) {
+  const seen = new Set(existingCards.map(cardHash));
+  const fresh = [];
+  for (const card of newCards) {
+    const hash = cardHash(card);
+    if (!card.question || !card.answer || seen.has(hash)) continue;
+    seen.add(hash);
+    fresh.push(card);
+  }
+  return fresh;
+}
+
+export function examPacing({ due = 0, fresh = 0, daysUntil = 0 } = {}) {
+  const total = Math.max(0, due) + Math.max(0, fresh);
+  if (daysUntil <= 0) return { total, perDay: total, cap: 1, daysUntil: 0, status: 'cram' };
+  const cap = Math.max(1, Math.floor(daysUntil * 0.8));
+  const perDay = Math.ceil(total / daysUntil);
+  const status = daysUntil <= 2 || perDay > 60 ? 'cram' : perDay > 30 ? 'behind' : 'on-track';
+  return { total, perDay, cap, daysUntil, status };
+}
+
+export function daysUntilDate(dateLike, now = Date.now()) {
+  const target = new Date(dateLike);
+  if (Number.isNaN(target.getTime())) return null;
+  const startOfToday = new Date(now);
+  startOfToday.setHours(0, 0, 0, 0);
+  const startOfTarget = new Date(target);
+  startOfTarget.setHours(0, 0, 0, 0);
+  return Math.round((startOfTarget - startOfToday) / DAY_MS);
+}
+
+export function cramWindowAvailable(daysUntil) {
+  return daysUntil !== null && daysUntil >= 0 && daysUntil <= 2;
+}
+
+export function chunkText(text, size = 6000) {
+  const clean = String(text ?? '');
+  if (clean.length <= size) return [clean];
+  const chunks = [];
+  let i = 0;
+  while (i < clean.length) {
+    let end = Math.min(i + size, clean.length);
+    if (end < clean.length) {
+      const breakAt = clean.lastIndexOf('\n\n', end);
+      if (breakAt > i + size / 2) end = breakAt;
+    }
+    chunks.push(clean.slice(i, end).trim());
+    i = end;
+  }
+  return chunks.filter(Boolean);
+}
+
+export function parsePageLinks(content) {
+  const links = [];
+  const seen = new Set();
+  const regex = /\[\[([^\]]+)\]\]/g;
+  let match;
+  while ((match = regex.exec(String(content ?? '')))) {
+    const title = match[1].trim();
+    const key = normalizeText(title);
+    if (title && !seen.has(key)) {
+      seen.add(key);
+      links.push(title);
+    }
+  }
+  return links;
+}
+
+export function comboMultiplier(streak) {
+  return Math.min(4, 1 + Math.floor(Math.max(0, streak) / 3));
+}
+
+export function icsEscape(value) {
+  return String(value ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+}
+
+export function toIcsDate(dateLike) {
+  return new Date(dateLike).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+}
+
+export function buildIcs(events) {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Airzo//Study Calendar//EN', 'CALSCALE:GREGORIAN'];
+  for (const event of events) {
+    lines.push('BEGIN:VEVENT');
+    lines.push(`UID:${icsEscape(event.id)}@airzo`);
+    lines.push(`DTSTAMP:${toIcsDate(event.updated_at || event.created_at || Date.now())}`);
+    lines.push(`DTSTART:${toIcsDate(event.start_at)}`);
+    if (event.end_at) lines.push(`DTEND:${toIcsDate(event.end_at)}`);
+    lines.push(`SUMMARY:${icsEscape(event.title)}`);
+    if (event.rrule) lines.push(`RRULE:${icsEscape(event.rrule)}`);
+    const reminder = Number(event.reminder_mins);
+    if (reminder > 0) {
+      lines.push('BEGIN:VALARM');
+      lines.push(`TRIGGER:-PT${reminder}M`);
+      lines.push('ACTION:DISPLAY');
+      lines.push(`DESCRIPTION:${icsEscape(event.title)}`);
+      lines.push('END:VALARM');
+    }
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n');
+}
+
+export function remindersDue(events, now, leadMinutes, snoozes = {}) {
+  const due = [];
+  for (const event of events) {
+    const start = new Date(event.start_at).getTime();
+    if (!Number.isFinite(start)) continue;
+    const snoozeUntil = Number(snoozes[event.id] || 0);
+    if (snoozeUntil && now < snoozeUntil) continue;
+    const lead = Math.max(0, Number(event.reminder_mins ?? leadMinutes) || 0);
+    const delta = start - now;
+    if (lead > 0 ? delta > 0 && delta <= lead * 60000 : delta <= 0 && delta > -60000) {
+      due.push(event);
+    }
+  }
+  return due;
+}
+
 export function noteSourceForCard(card, note) {
   if (!note) return {};
   const content = note.content || '';
