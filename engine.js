@@ -424,6 +424,28 @@ export function parsePageLinks(content) {
 export function comboMultiplier(streak) {
     return Math.min(4, 1 + Math.floor(Math.max(0, streak) / 3));
 }
+export const DAILY_MISSION_POOL = [
+    { id: 'reviews', icon: '🎯', title: 'Recall 15 cards', description: 'Answer 15 cards correctly today', metric: 'reviews', target: 15, rewardCoins: 15 },
+    { id: 'focus', icon: '🧘', title: 'Deep work session', description: 'Complete 1 focus session', metric: 'focusSessions', target: 1, rewardCoins: 10 },
+    { id: 'quiz', icon: '🧠', title: 'Quiz master', description: 'Finish one timed quiz', metric: 'quizzes', target: 1, rewardCoins: 10 },
+    { id: 'streak', icon: '🔥', title: 'On fire', description: 'Hit a 5-answer streak in review', metric: 'bestStreak', target: 5, rewardCoins: 15 },
+    { id: 'xp', icon: '⚡', title: 'XP hunter', description: 'Earn 40 XP today', metric: 'xp', target: 40, rewardCoins: 20 },
+];
+export function dailyMissionsForState(counters = {}, now = new Date()) {
+    const start = new Date(now.getFullYear(), 0, 0);
+    const dayOfYear = Math.floor((now.getTime() - start.getTime()) / DAY_MS);
+    const pool = DAILY_MISSION_POOL;
+    const picks = [0, 2, 4].map((offset) => pool[((dayOfYear + offset) % pool.length + pool.length) % pool.length]);
+    return picks.map((mission) => {
+        const value = Math.max(0, Number(counters[mission.metric]) || 0);
+        return {
+            ...mission,
+            value,
+            earned: value >= mission.target,
+            progress: `${Math.min(value, mission.target)} / ${mission.target}`,
+        };
+    });
+}
 export function icsEscape(value) {
     return String(value ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 }

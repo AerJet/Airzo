@@ -6,6 +6,7 @@ import {
   dedupeNewCards, examPacing, daysUntilDate, cramWindowAvailable, parsePageLinks, comboMultiplier, buildIcs, remindersDue, chunkText,
 } from './engine.js';
 import { initV2 } from './v2.js';
+import { initHQ } from './hq.js';
 
 const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_pXlctYCCkPobf7pAJZH8MQ_aGP0Uw21';
@@ -29,6 +30,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '
 
 const state = { decks: [], cards: [], notes: [], workspaces: [], tracker: [], events: [], activeWorkspaceId: null, session: null, xp: 0, focusStats: { minutes: 0, sessions: 0 }, focusLog: [], activity: {} };
 let v2 = null;
+let hq = null;
 
 const WORKSPACE_LABELS = {
   student: { tracker: 'Exams & Assignments', nav: 'Tracker', exam: 'Exam', assignment: 'Assignment', newItem: 'New exam or assignment' },
@@ -142,6 +144,7 @@ function addXp(amount) {
   state.xp += amount;
   localStorage.setItem('airzo.xp', String(state.xp));
   syncGamification();
+  hq?.onXpGained(amount);
   if (!state.session) return;
   clearTimeout(xpSyncTimer);
   xpSyncTimer = setTimeout(() => {
@@ -688,6 +691,11 @@ function renderReviewCard() {
   $('reviewStatus').textContent = review.drill ? 'Answer quickly — first-try correct answers earn +5 bonus XP.' : 'Press 1, 2, or 3 to answer';
   $('reviewNextBtn').hidden = true;
   $('reviewNoteBtn').hidden = !card.note_id || !state.notes.some((note) => note.id === card.note_id);
+  hq?.showPowerBar(true);
+}
+
+function finishReviewSession() {
+  hq?.showPowerBar(false);
 }
 
 function chooseOption(btn) {
@@ -723,6 +731,9 @@ function chooseOption(btn) {
     }
     review.streak = review.hadWrong ? review.streak : review.streak + 1;
     review.bestStreak = Math.max(review.bestStreak, review.streak);
+    hq?.onReviewAnswered(true, { firstTry: !review.hadWrong });
+    hq?.setReviewStreak(review.bestStreak);
+    hq?.checkBossHit();
     $('reviewStreakChip').textContent = review.drill ? `⚡ ${review.score} correct` : `🔥 ${review.streak} streak`;
     $('reviewStatus').textContent = review.cram
       ? 'Correct — press Enter for the next card (cram mode never changes due dates).'
@@ -1247,6 +1258,7 @@ function finishQuiz() {
   scheduleSync();
   const gained = quiz.comboXP || correctCount * xpForAnswer(false);
   if (gained) addXp(gained);
+  hq?.onQuizFinished();
   $('quizPlay').hidden = true;
   $('quizSetup').hidden = true;
   $('quizDone').hidden = false;
@@ -2680,6 +2692,14 @@ async function initApp() {
   }
   ensureWorkspace();
   v2?.loadSession();
+  if (!hq) {
+    hq = initHQ({
+      state, $, esc, toast, addXp, playTone, playChime, logActivity,
+      syncGamification, currentBadges, dueCards, wsCards, wsDecks, wsTracker,
+      supabase,
+    });
+  }
+  if (session) await hq.loadRemote();
   if (session) await v2?.loadRemote?.();
   v2?.handleClip();
   syncGamification({ announce: false });
