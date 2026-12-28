@@ -1,4 +1,4 @@
-const CACHE = 'airzo-v15';
+const CACHE = 'airzo-v17';
 const CORE = [
   './',
   'index.html',
@@ -23,19 +23,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Network-first so UI updates show immediately; cache is only the offline fallback.
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const network = fetch(event.request).then((response) => {
+    fetch(event.request)
+      .then((response) => {
         if (response.ok) {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(event.request, copy));
         }
         return response;
-      }).catch(() => cached);
-      return cached || network;
-    })
+      })
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });
