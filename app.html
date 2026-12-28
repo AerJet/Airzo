@@ -180,6 +180,18 @@
     #noteContent { width: 100%; padding: 14px 16px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 0.96rem; line-height: 1.7; min-height: 65vh; resize: vertical; }
     .note-card-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     .note-card-tools select { padding: 10px 12px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--bg); color: var(--ink); }
+    .deck-filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .deck-filter { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink-soft); cursor: pointer; font-size: 0.8rem; }
+    .deck-filter span { font-family: var(--font-mono); font-size: 0.72rem; }
+    .deck-filter.active, .deck-filter:hover { background: var(--lime); border-color: var(--ink); color: var(--ink); }
+    .deck-organization { align-items: center; }
+    .deck-organization .muted { flex: 2; min-width: 180px; }
+    .deck-footer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .note-backlink { border: none; background: transparent; color: var(--accent); cursor: pointer; font-family: var(--font-mono); font-size: 0.76rem; font-weight: 700; padding: 6px 0; }
+    .note-backlink:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .note-shortcuts { color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.72rem; line-height: 1.6; }
+    .inline-card-preview { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); }
+    .inline-card-preview > span { font-size: 0.84rem; }
     .heatmap { display: grid; grid-template-rows: repeat(7, 20px); grid-auto-flow: column; gap: 4px; margin-top: 14px; overflow-x: auto; }
     .heat-cell { width: 20px; height: 20px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); }
     .streak-cta { font-weight: 600; color: var(--accent); }
@@ -245,17 +257,19 @@
         </div>
         <div class="app-row" style="margin:0;">
           <button type="button" class="btn btn-secondary" id="newDeckBtn">New deck</button>
-          <button type="button" class="btn btn-secondary" id="weakBtn">Weak cards (<span id="weakCount">0</span>)</button>
+          <button type="button" class="btn btn-secondary" id="weakBtn">Drill Weak Cards (<span id="weakCount">0</span>)</button>
           <a href="#/review/all" class="btn btn-primary">Review due →</a>
         </div>
       </div>
 
       <form class="inline-form" id="newDeckForm" hidden>
         <input type="text" id="newDeckName" placeholder="Deck name (e.g. Biology 101)" required maxlength="80">
+        <input type="text" id="newDeckFolder" placeholder="Folder/tag (optional)" maxlength="80">
         <button type="submit" class="btn btn-primary">Create</button>
         <button type="button" class="btn btn-ghost" id="cancelDeckBtn">Cancel</button>
       </form>
 
+      <div class="deck-filter-bar" id="deckFilters" hidden></div>
       <div class="deck-grid" id="deckGrid"></div>
       <p class="muted" id="emptyDecks">No decks yet — create one below or generate cards from your notes.</p>
 
@@ -307,6 +321,11 @@
         </div>
       </div>
 
+      <div class="inline-form deck-organization">
+        <input type="text" id="deckFolder" placeholder="Folder/tag (optional)" maxlength="80" aria-label="Deck folder or tag">
+        <span class="muted">Group decks to filter your library.</span>
+      </div>
+
       <form class="inline-form" id="addCardForm">
         <select id="newCardType">
           <option value="qa">Q&amp;A card</option>
@@ -344,14 +363,17 @@
           <div class="options-stack" id="reviewOptions"></div>
           <div class="deck-footer">
             <span class="status-msg" id="reviewStatus">Press 1, 2, or 3 to answer</span>
-            <button type="button" class="next-btn" id="reviewNextBtn" hidden>Next card ↵</button>
+            <div class="deck-footer-actions">
+              <button type="button" class="note-backlink" id="reviewNoteBtn" hidden>View in Note →</button>
+              <button type="button" class="next-btn" id="reviewNextBtn" hidden>Next card ↵</button>
+            </div>
           </div>
         </div>
         <p class="muted" style="text-align:center;margin-top:16px;">1–3 or click = answer · Enter = next card</p>
       </div>
 
       <div class="review-done" id="reviewDone" hidden>
-        <h2>Session complete.</h2>
+        <h2 id="reviewDoneTitle">Session complete.</h2>
         <p class="muted" id="reviewSummary"></p>
         <a href="#/" class="btn btn-primary">Back to library →</a>
       </div>
@@ -388,6 +410,7 @@
           </div>
           <p class="q-text" id="quizQuestion"></p>
           <div class="options-stack" id="quizOptions"></div>
+          <button type="button" class="note-backlink" id="quizNoteBtn" hidden>View in Note →</button>
         </div>
       </div>
 
@@ -474,6 +497,11 @@
           <div class="notes-editor" id="noteEditor" hidden>
             <input type="text" id="noteTitle" placeholder="Note title" class="note-title-input">
             <textarea id="noteContent" rows="24" placeholder="Take your notes here… then turn them into flashcards below."></textarea>
+            <p class="note-shortcuts">⌘/Ctrl + Enter: turn the current <strong>Question :: Answer</strong> line into a card · ⌘/Ctrl + E: turn a selection into a cloze</p>
+            <div class="inline-card-preview" id="inlineCardPreview" hidden>
+              <span id="inlineCardPreviewText"></span>
+              <button type="button" class="btn btn-secondary" id="inlineCardBtn">＋ Add card</button>
+            </div>
             <div class="note-card-tools">
               <select id="noteDeck"></select>
               <input type="text" id="noteFolder" list="folderOptions" placeholder="Folder (e.g. Biology)">

@@ -286,3 +286,28 @@ export function parseGeneratedCards(raw) {
     }))
     .filter((c) => c.question && c.answer);
 }
+
+export function parseInlineCard(line) {
+  const match = String(line ?? '').match(/^(.*?)\s*::\s*(.*?)$/);
+  if (!match) return null;
+  const question = match[1].trim();
+  const answer = match[2].trim();
+  return question && answer ? { question, answer } : null;
+}
+
+export function paragraphIndexAt(content, position) {
+  const before = String(content ?? '').slice(0, Math.max(0, position));
+  return before.split(/\n{2,}/).length - 1;
+}
+
+export function noteSourceForCard(card, note) {
+  if (!note) return {};
+  const content = note.content || '';
+  const anchor = [card.answer, card.question].find((value) => value && content.includes(value)) || '';
+  const position = anchor ? content.indexOf(anchor) : 0;
+  return {
+    note_id: note.id,
+    note_paragraph: paragraphIndexAt(content, position),
+    note_anchor: anchor,
+  };
+}
