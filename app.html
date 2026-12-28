@@ -11,6 +11,37 @@
   <style>
     .app-main { padding-top: 36px; padding-bottom: 64px; }
 
+    .app-navbar .nav-content {
+      height: auto;
+      min-height: 70px;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: 12px 16px;
+      padding-top: 12px;
+      padding-bottom: 12px;
+    }
+
+    .app-navbar .workspace-switcher { order: 1; }
+    .app-navbar .nav-actions {
+      order: 2;
+      margin-left: auto;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      row-gap: 8px;
+    }
+    .app-navbar .nav-actions .btn,
+    .app-navbar .nav-actions .streak-chip {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .app-navbar .nav-links {
+      order: 3;
+      flex: 0 0 100%;
+      flex-wrap: wrap;
+      gap: 12px 24px;
+    }
+    .app-navbar .nav-links a { white-space: nowrap; }
+
     .view-enter { animation: viewIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
     @keyframes viewIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
     .deck-grid .deck-card { animation: cardIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
@@ -160,7 +191,7 @@
     .focus-stats { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
     .progress-wrap { max-width: 960px; margin: 0 auto; }
     .notes-page { max-width: 1200px; margin: 0 auto; }
-    .notes-sidebar { position: fixed; top: 96px; left: 24px; bottom: 24px; width: 280px; overflow-y: auto; background: var(--surface); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 8px 8px 0 var(--ink); padding: 16px; z-index: 50; transition: transform 0.25s ease, opacity 0.25s ease; }
+    .notes-sidebar { position: fixed; top: 132px; left: 24px; bottom: 24px; width: 280px; overflow-y: auto; background: var(--surface); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 8px 8px 0 var(--ink); padding: 16px; z-index: 50; transition: transform 0.25s ease, opacity 0.25s ease; }
     .notes-sidebar.hidden { transform: translateX(-120%); opacity: 0; pointer-events: none; }
     .notes-page.with-sidebar .notes-main { margin-left: 320px; }
     .sidebar-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 8px; }
@@ -277,7 +308,7 @@
     .calendar-layout { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
     @media (max-width: 900px) { .calendar-layout { grid-template-columns: 1fr; } .calendar-day { min-height: 64px; } }
 
-    #reminderBanner { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 12px; background: var(--surface); border: 2px solid var(--ink); border-radius: 14px; box-shadow: 6px 6px 0 var(--ink); padding: 12px 18px; max-width: min(92vw, 560px); }
+    #reminderBanner { position: fixed; top: 124px; left: 50%; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 12px; background: var(--surface); border: 2px solid var(--ink); border-radius: 14px; box-shadow: 6px 6px 0 var(--ink); padding: 12px 18px; max-width: min(92vw, 560px); }
     #reminderBanner .reminder-text { font-size: 0.88rem; font-weight: 600; }
 
     .modal-overlay { position: fixed; inset: 0; background: rgba(17, 24, 39, 0.4); display: flex; justify-content: center; padding: 12vh 16px 16px; z-index: 150; }
@@ -296,11 +327,16 @@
     .notes-page.zen #noteContent { min-height: 75vh; }
     .combo-chip { font-family: var(--font-mono); font-size: 0.74rem; font-weight: 700; color: var(--accent); }
     .quiz-field label { display: block; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600; margin-bottom: 4px; color: var(--ink-soft); }
+
+    @media (max-width: 900px) {
+      .notes-sidebar { top: 96px; }
+      #reminderBanner { top: 84px; }
+    }
   </style>
 </head>
 <body>
 
-  <header class="navbar">
+  <header class="navbar app-navbar">
     <div class="container nav-content">
       <a href="index.html" class="logo">
         <span class="logo-mark">A</span>
