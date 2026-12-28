@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   uid, nowIso, newCard, gradeCard, dueCards,
-  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp, breakMinutes, focusXp, formatClock, formatMinutes, dateKey, buildHeatmap, currentStreak, bestStreak, shuffle,
+  toCSV, toMarkdown, toJSON, parseGeneratedCards, generateLocalCards, buildOptions, xpForAnswer, levelFromXp, badgesForState, breakMinutes, focusXp, formatClock, formatMinutes, dateKey, buildHeatmap, currentStreak, bestStreak, shuffle,
   parseInlineCard, paragraphIndexAt, noteSourceForCard,
   dedupeNewCards, examPacing, daysUntilDate, cramWindowAvailable, parsePageLinks, comboMultiplier, buildIcs, remindersDue, chunkText,
 } from './engine.js';
@@ -63,15 +63,80 @@ let syncTimer = null;
 let xpSyncTimer = null;
 let alertTimer = null;
 
-function renderXp() {
-  const { level } = levelFromXp(state.xp);
+let gamificationSnapshot = null;
+
+function currentBadges() {
+  return badgesForState({
+    xp: state.xp,
+    activity: state.activity,
+    focusStats: state.focusStats,
+    cards: state.cards,
+  });
+}
+
+function levelTitle(level) {
+  if (level >= 10) return 'Airzo Legend';
+  if (level >= 5) return 'Scholar';
+  if (level >= 3) return 'Focus Fighter';
+  if (level === 2) return 'Consistent Learner';
+  return 'Curious Learner';
+}
+
+function renderGamification(badgeList = currentBadges()) {
+  const { level, intoLevel, needed } = levelFromXp(state.xp);
+  const earnedCount = badgeList.filter((badge) => badge.earned).length;
   $('xpChip').textContent = `⚡ ${state.xp} XP · Lvl ${level}`;
+  $('xpChip').title = `${earnedCount} badges earned · ${intoLevel}/${needed} XP to next level`;
+  const panel = $('xpCard');
+  if (!panel) return;
+  const nextBadge = badgeList.find((badge) => !badge.earned);
+  $('xpLevelTitle').textContent = `Level ${level} · ${levelTitle(level)}`;
+  $('xpLevelMessage').textContent = nextBadge
+    ? `Next up: ${nextBadge.icon} ${nextBadge.name} — ${nextBadge.description}.`
+    : 'All badges unlocked — you’re an Airzo legend!';
+  $('xpTotal').textContent = `${state.xp} XP`;
+  $('xpProgressBar').style.width = `${Math.min(100, (intoLevel / needed) * 100)}%`;
+  $('xpProgressTrack').setAttribute('aria-valuenow', String(intoLevel));
+  $('xpProgressTrack').setAttribute('aria-valuemax', String(needed));
+  $('xpProgressTrack').setAttribute('aria-valuetext', `${intoLevel} of ${needed} XP to level ${level + 1}`);
+  $('xpProgressLabel').textContent = `${intoLevel} / ${needed} XP to Level ${level + 1} · ${earnedCount} / ${badgeList.length} badges earned`;
+  $('badgeGrid').innerHTML = badgeList.map((badge) => `
+    <div class="badge-card ${badge.earned ? 'earned' : 'locked'}" title="${esc(badge.description)}">
+      <span class="badge-icon" aria-hidden="true">${badge.icon}</span>
+      <span class="badge-name">${esc(badge.name)}</span>
+      <span class="badge-status">${badge.earned ? '✓ Earned' : esc(badge.progress)}</span>
+    </div>`).join('');
+}
+
+function renderXp() {
+  renderGamification();
+}
+
+function syncGamification({ announce = true } = {}) {
+  const level = levelFromXp(state.xp).level;
+  const badgeList = currentBadges();
+  const earnedIds = badgeList.filter((badge) => badge.earned).map((badge) => badge.id);
+  const previous = gamificationSnapshot;
+  gamificationSnapshot = { level, earnedIds };
+  renderGamification(badgeList);
+  if (!announce || !previous) return;
+  const unlocked = badgeList.filter((badge) => badge.earned && !previous.earnedIds.includes(badge.id));
+  const messages = [];
+  if (level > previous.level) messages.push(`Level ${level} · ${levelTitle(level)}`);
+  if (unlocked.length) {
+    messages.push(`Badge${unlocked.length === 1 ? '' : 's'} unlocked: ${unlocked.map((badge) => `${badge.icon} ${badge.name}`).join(', ')}`);
+  }
+  if (!messages.length) return;
+  const message = messages.join(' · ');
+  toast(message, 'success');
+  playChime();
+  notify('Airzo achievement unlocked', message);
 }
 
 function addXp(amount) {
   state.xp += amount;
   localStorage.setItem('airzo.xp', String(state.xp));
-  renderXp();
+  syncGamification();
   if (!state.session) return;
   clearTimeout(xpSyncTimer);
   xpSyncTimer = setTimeout(() => {
@@ -828,6 +893,7 @@ function renderFocusStats() {
 function saveFocusStats() {
   localStorage.setItem('airzo.focusStats', JSON.stringify(state.focusStats));
   renderFocusStats();
+  syncGamification();
   if (!state.session) return;
   clearTimeout(focusStatsSyncTimer);
   focusStatsSyncTimer = setTimeout(() => {
@@ -969,6 +1035,7 @@ function logActivity() {
   const key = dateKey(new Date());
   state.activity[key] = (state.activity[key] || 0) + 1;
   localStorage.setItem('airzo.activity', JSON.stringify(state.activity));
+  syncGamification();
   if (!state.session) return;
   clearTimeout(activitySyncTimer);
   activitySyncTimer = setTimeout(() => {
@@ -990,6 +1057,7 @@ function renderHeatmap() {
       ? `📚 Study today to keep your ${streak}-day streak alive!`
       : '📚 Study today to start your streak!';
   $('heatmap').innerHTML = cells.map((c) => `<span class="heat-cell l${c.level}${c.future ? ' future' : ''}" title="${c.date}: ${c.count}"></span>`).join('');
+  renderXp();
 }
 
 function cancelQuiz() {
@@ -2537,6 +2605,7 @@ async function initApp() {
   loadLocal();
   await pullMerge();
   ensureWorkspace();
+  syncGamification({ announce: false });
   route();
   setInterval(checkReminders, 20000);
   checkReminders();

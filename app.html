@@ -263,6 +263,24 @@
     .heat-cell.l3 { background: #a3e635; }
     .heat-cell.l4 { background: #65a30d; border-color: #65a30d; }
     .heat-cell.future { background: transparent; border-color: transparent; }
+    .xp-chip { display: inline-flex; align-items: center; text-decoration: none; }
+    .xp-chip:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .xp-card { margin-bottom: 28px; }
+    .xp-card + #activityCard { margin-top: 0; }
+    .xp-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .xp-card-head h3 { margin: 0 0 6px; }
+    .xp-total { font-family: var(--font-mono); font-size: 1rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
+    .xp-progress-track { height: 12px; margin-top: 18px; overflow: hidden; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--bg); }
+    .xp-progress-bar { height: 100%; width: 0; background: var(--lime); border-right: 1.5px solid var(--ink); transition: width 0.3s ease; }
+    .xp-progress-label { margin-top: 8px; }
+    .badge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 18px; }
+    .badge-card { display: flex; flex-direction: column; gap: 5px; padding: 12px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg); }
+    .badge-card.earned { border-color: var(--ink); background: var(--lime); box-shadow: 3px 3px 0 var(--ink); }
+    .badge-card.locked { opacity: 0.62; }
+    .badge-icon { font-size: 1.35rem; }
+    .badge-name { font-weight: 700; font-size: 0.9rem; }
+    .badge-status { font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-soft); }
+    .badge-card.earned .badge-status { color: var(--ink); }
     #activityCard { margin-top: 36px; }
     #cmdOverlay { position: fixed; inset: 0; background: rgba(17, 24, 39, 0.4); display: flex; justify-content: center; padding: 12vh 16px 16px; z-index: 100; }
     #cmdBox { width: 100%; max-width: 520px; background: var(--surface); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 8px 8px 0 var(--ink); padding: 16px; height: fit-content; }
@@ -319,24 +337,45 @@
     .pin-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); font-size: 0.78rem; }
     .pin-chip button { border: none; background: transparent; cursor: pointer; color: var(--red); font-weight: 700; padding: 0; }
 
-    .calendar-wrap { max-width: 1100px; margin: 0 auto; }
-    .calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-    .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-    .calendar-dow { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; color: var(--ink-soft); text-align: center; padding: 4px; }
-    .calendar-day { min-height: 96px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); padding: 6px; display: flex; flex-direction: column; gap: 4px; }
-    .calendar-day.other { opacity: 0.4; }
+    .calendar-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 28px; align-items: start; }
+    .calendar-side {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 18px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+    }
+    .calendar-side .sidebar-label { margin-bottom: 0; }
+    .calendar-side .muted { line-height: 1.6; }
+    .calendar-chip { padding: 12px 14px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--surface); font-size: 0.86rem; line-height: 1.4; cursor: grab; }
+    .calendar-chip:active { cursor: grabbing; }
+    .calendar-wrap { width: 100%; min-width: 0; margin: 0; }
+    .calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+    .calendar-head h3 { font-size: 1.25rem; }
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+    .calendar-dow { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; color: var(--ink-soft); text-align: center; padding: 8px 4px; }
+    .calendar-day { min-height: 124px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); padding: 9px; display: flex; flex-direction: column; gap: 6px; }
+    .calendar-day:hover { border-color: var(--ink); }
+    .calendar-day.other { opacity: 0.45; }
     .calendar-day.today { border-color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
-    .calendar-day.drop-target { background: var(--lime); }
-    .calendar-day-num { font-family: var(--font-mono); font-size: 0.74rem; color: var(--ink-soft); }
-    .calendar-event { font-size: 0.72rem; padding: 3px 6px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .calendar-day.drop-target { background: var(--lime); border-color: var(--ink); }
+    .calendar-day-num { align-self: flex-end; font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink-soft); }
+    .calendar-event { font-size: 0.76rem; line-height: 1.35; padding: 5px 7px; border-radius: 7px; background: var(--bg); border: 1px solid var(--border); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .calendar-event.study { background: var(--lime); }
     .calendar-event.deadline { background: #fee2e2; border-color: var(--red); color: #991b1b; }
     .calendar-event.class { background: #eef2ff; }
-    .calendar-side { display: flex; flex-direction: column; gap: 8px; }
-    .calendar-chip { padding: 8px 12px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--surface); font-size: 0.82rem; cursor: grab; }
-    .calendar-chip:active { cursor: grabbing; }
-    .calendar-layout { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
-    @media (max-width: 900px) { .calendar-layout { grid-template-columns: 1fr; } .calendar-day { min-height: 64px; } }
+    @media (max-width: 1100px) {
+      .calendar-layout { grid-template-columns: 220px minmax(0, 1fr); gap: 20px; }
+      .calendar-day { min-height: 108px; }
+    }
+    @media (max-width: 900px) {
+      .calendar-layout { grid-template-columns: minmax(0, 1fr); }
+      .calendar-wrap { overflow-x: auto; padding-bottom: 8px; }
+      .calendar-head, .calendar-grid { min-width: 700px; }
+      .calendar-day { min-height: 96px; }
+    }
 
     #reminderBanner { position: fixed; top: 124px; left: 50%; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 12px; background: var(--surface); border: 2px solid var(--ink); border-radius: 14px; box-shadow: 6px 6px 0 var(--ink); padding: 12px 18px; max-width: min(92vw, 560px); }
     #reminderBanner .reminder-text { font-size: 0.88rem; font-weight: 600; }
@@ -389,7 +428,7 @@
 
       <div class="nav-actions">
         <button type="button" class="btn btn-ghost" id="cmdBtn" title="Command palette (⌘K)">⌘K</button>
-        <span class="streak-chip" id="xpChip">⚡ 0 XP · Lvl 1</span>
+        <a href="#/progress" class="streak-chip xp-chip" id="xpChip" title="View XP progress and badges">⚡ 0 XP · Lvl 1</a>
         <button type="button" class="btn btn-ghost" id="logoutBtn">Log out</button>
       </div>
     </div>
@@ -686,6 +725,21 @@
         <a href="#/review/all" class="btn btn-primary">Study now →</a>
       </div>
       <div class="progress-wrap">
+        <div class="bento-card xp-card" id="xpCard">
+          <div class="bento-tag">GAMIFIED PROGRESS</div>
+          <div class="xp-card-head">
+            <div>
+              <h3 id="xpLevelTitle">Level 1 · Curious Learner</h3>
+              <p class="muted" id="xpLevelMessage">Earn XP by reviewing cards and focusing.</p>
+            </div>
+            <span class="xp-total" id="xpTotal">0 XP</span>
+          </div>
+          <div class="xp-progress-track" id="xpProgressTrack" role="progressbar" aria-label="XP progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="xp-progress-bar" id="xpProgressBar"></div>
+          </div>
+          <p class="muted xp-progress-label" id="xpProgressLabel"></p>
+          <div class="badge-grid" id="badgeGrid"></div>
+        </div>
         <div class="bento-card" id="activityCard">
           <div class="bento-tag">STUDY ACTIVITY</div>
           <h3>Your consistency</h3>
