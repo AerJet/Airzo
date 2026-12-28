@@ -16,8 +16,11 @@ Airzo is a fast, lightweight AI study companion that converts class notes, docum
 - **AI marking**: the Supabase function includes a `mark` action for suggested marks and feedback. The browser requires explicit human review before saving; scanned documents still need OCR.
 - **Browser companion**: load `extension/` as an unpacked Manifest V3 extension for web clipping and focus-time site blocking. See `extension/README.md` for setup.
 
-New bookmarks, paper attempts, annotations, profiles, and challenge claims are local-first. They are not included in the existing Supabase table sync. The AI marking function must be deployed separately before authenticated marking is available.
+The app remains local-first and offline-capable. For authenticated users, `supabase/migrations/007_v14.sql` adds an RLS-protected `airzo_v2_state` table for timestamped sync of the v2 document and focus log. The v2 document uses last-write-wins; focus entries are merged by timestamp. Apply that migration before using remote sync; this change does not apply it automatically.
+
+The TypeScript core lives in `src/engine.ts` and compiles to the existing browser `engine.js` with `npm run build`. The Python AI worker in `python/` supports validated marking responses and an authenticated HTTP entrypoint that defaults to loopback. Set `AIRZO_PYTHON_WORKER_URL` and `AIRZO_WORKER_TOKEN` in the Supabase function environment to proxy marking to that worker; without them, the existing direct AI path is used. Neither the worker nor the migration is deployed by this change.
 
 ## Checks
-- `node --test tests/v2.test.mjs`
-- `node --check app.js`, `node --check v2.js`, and `node --check engine.js`
+- `npm install`
+- `npm run check`
+- `npm run test:python`

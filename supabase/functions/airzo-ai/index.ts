@@ -3,6 +3,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY')!;
+const PYTHON_WORKER_URL = Deno.env.get('AIRZO_PYTHON_WORKER_URL');
+const PYTHON_WORKER_TOKEN = Deno.env.get('AIRZO_WORKER_TOKEN');
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -152,6 +154,22 @@ async function mark(questionPaper: string, markScheme: string, answers: string) 
   }
 }
 
+async function markWithPython(questionPaper: string, markScheme: string, answers: string): Promise<Response | null> {
+  if (!PYTHON_WORKER_URL) return null;
+  const res = await fetch(`${PYTHON_WORKER_URL.replace(/\/$/, '')}/mark`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${PYTHON_WORKER_TOKEN || ''}`,
+    },
+    body: JSON.stringify({ questionPaper, markScheme, answers }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return json({ error: data.error || 'Python marking worker failed.' }, res.status);
+  if (!Array.isArray(data.results)) return json({ error: 'Python marking worker returned invalid data.' }, 502);
+  return json({ results: data.results });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
@@ -164,7 +182,13 @@ Deno.serve(async (req) => {
     if (!user) return json({ error: 'Invalid session.' }, 401);
 
     const { action, ...payload } = await req.json();
-    if (action === 'mark') return await mark(String(payload.questionPaper || ''), String(payload.markScheme || ''), String(payload.answers || ''));
+    if (action === 'mark') {
+      const questionPaper = String(payload.questionPaper || '');
+      const markScheme = String(payload.markScheme || '');
+      const answers = String(payload.answers || '');
+      const pythonResponse = await markWithPython(questionPaper, markScheme, answers);
+      return pythonResponse || await mark(questionPaper, markScheme, answers);
+    }
     if (action === 'generate') return await generate(payload.text, Number(payload.count) || 8);
     if (action === 'transcript') return await transcript(payload.url || '');
     return json({ error: 'Unknown action.' }, 400);

@@ -35,6 +35,7 @@
       white-space: nowrap;
     }
     .app-navbar .nav-links {
+      display: flex;
       order: 3;
       flex: 0 0 100%;
       flex-wrap: wrap;
@@ -397,9 +398,6 @@
     .combo-chip { font-family: var(--font-mono); font-size: 0.74rem; font-weight: 700; color: var(--accent); }
     .quiz-field label { display: block; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600; margin-bottom: 4px; color: var(--ink-soft); }
 
-    @media (max-width: 900px) {
-      #reminderBanner { top: 84px; }
-    }
     .home-hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: center; margin-bottom: 20px; }
     .home-hero h2 { margin: 8px 0; font-size: clamp(1.7rem, 3vw, 2.4rem); letter-spacing: -0.04em; }
     .home-actions, .energy-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
@@ -455,7 +453,42 @@
       .home-hero, .home-grid, .profile-grid, .mark-grid { grid-template-columns: 1fr; }
       .challenge-card { grid-template-columns: auto 1fr; }
       .challenge-card .btn { grid-column: 2; justify-self: start; }
+      #reminderBanner { top: 140px; }
     }
+    @media (max-width: 600px) {
+      .container { padding-left: 16px; padding-right: 16px; }
+      .app-main { padding-top: 24px; }
+      .app-navbar .nav-links { flex-wrap: nowrap; overflow-x: auto; gap: 16px; padding-bottom: 6px; }
+      .app-navbar .nav-links a { flex: 0 0 auto; }
+      .deck-grid, .tracker-grid { grid-template-columns: minmax(0, 1fr); }
+      .home-stat { padding: 12px 8px; }
+      .home-stat strong { font-size: 1.35rem; }
+      #reminderBanner { flex-wrap: wrap; width: max-content; }
+      .paper-result .app-row, .focus-card .app-row { align-items: stretch; }
+    }
+    body[data-theme="midnight"] .btn-primary,
+    body[data-theme="midnight"] .next-btn,
+    body[data-theme="midnight"] .dark-card,
+    body[data-theme="midnight"] .paper-tabs button.active,
+    body[data-theme="midnight"] .logo-mark,
+    body[data-theme="midnight"] .profile-avatar,
+    body[data-theme="midnight"] .badge-card.earned,
+    body[data-theme="midnight"] .badge-card.earned .badge-status,
+    body[data-theme="midnight"] .folder-item.active,
+    body[data-theme="midnight"] .folder-item:hover,
+    body[data-theme="midnight"] .deck-filter.active,
+    body[data-theme="midnight"] .deck-filter:hover,
+    body[data-theme="midnight"] .deadline-pill:hover,
+    body[data-theme="midnight"] .linked-page-chip:hover,
+    body[data-theme="midnight"] .calendar-event.study,
+    body[data-theme="midnight"] .calendar-day.drop-target,
+    body[data-theme="midnight"] .status-chip.on-track,
+    body[data-theme="midnight"] .app-alert.success,
+    body[data-theme="midnight"] .choice-btn.is-correct,
+    body[data-theme="midnight"] #cmdList li.active,
+    body[data-theme="midnight"] #cmdList li:hover { color: #111827; }
+    body[data-theme="midnight"] .btn-primary { box-shadow: 0 4px 0 #6b7280; }
+    body[data-theme="midnight"] .dark-card p { color: #374151; }
   </style>
 </head>
 <body>
