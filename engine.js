@@ -194,7 +194,41 @@ export function bestStreak(activity) {
   return best;
 }
 
-export function badgesForState({ xp = 0, activity = {}, focusStats = {}, cards = [] } = {}) {
+export function periodChallengesForState({ xp = 0, activity = {}, focusStats = {}, cards = [], focusLog = [] } = {}, now = new Date()) {
+  const weekStart = new Date(now);
+  const day = (weekStart.getDay() + 6) % 7;
+  weekStart.setDate(weekStart.getDate() - day);
+  weekStart.setHours(0, 0, 0, 0);
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const inPeriod = (key, start) => {
+    const date = new Date(`${key}T12:00:00`);
+    return date >= start && date <= now;
+  };
+  const weekEntries = Object.entries(activity).filter(([key]) => inPeriod(key, weekStart));
+  const monthEntries = Object.entries(activity).filter(([key]) => inPeriod(key, monthStart));
+  const sum = (entries) => entries.reduce((total, [, count]) => total + Math.max(0, Number(count) || 0), 0);
+  const weekFocus = focusLog.filter((entry) => inPeriod(dateKey(new Date(entry.at)), weekStart)).reduce((total, entry) => total + Math.max(0, Number(entry.minutes) || 0), 0);
+  const monthFocus = focusLog.filter((entry) => inPeriod(dateKey(new Date(entry.at)), monthStart)).reduce((total, entry) => total + Math.max(0, Number(entry.minutes) || 0), 0);
+  const reviews = cards.reduce((total, card) => total + Math.max(0, Number(card.reps) || 0), 0);
+  const weekKey = dateKey(weekStart);
+  const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const definitions = [
+    { id: `week-${weekKey}-consistency`, period: 'week', icon: '📅', title: 'Week warrior', description: 'Study on 3 different days this week', value: weekEntries.length, target: 3, rewardXp: 20 },
+    { id: `week-${weekKey}-recall`, period: 'week', icon: '🎯', title: 'Recall sprint', description: 'Complete 10 study actions this week', value: sum(weekEntries), target: 10, rewardXp: 20 },
+    { id: `week-${weekKey}-focus`, period: 'week', icon: '⏱️', title: 'Focus founder', description: 'Focus for 25 minutes this week', value: weekFocus, target: 25, rewardXp: 25 },
+    { id: `month-${monthKey}-scholar`, period: 'month', icon: '🗂️', title: 'Month scholar', description: 'Study on 10 different days this month', value: monthEntries.length, target: 10, rewardXp: 50 },
+    { id: `month-${monthKey}-momentum`, period: 'month', icon: '⚡', title: 'Monthly momentum', description: 'Reach 500 total XP', value: xp, target: 500, rewardXp: 50 },
+    { id: `month-${monthKey}-deep-work`, period: 'month', icon: '🧘', title: 'Monthly deep work', description: 'Focus for 120 minutes this month', value: monthFocus, target: 120, rewardXp: 60 },
+    { id: `month-${monthKey}-reviews`, period: 'month', icon: '🎯', title: 'Review machine', description: 'Review 25 cards', value: reviews, target: 25, rewardXp: 40 },
+  ];
+  return definitions.map((challenge) => ({
+    ...challenge,
+    earned: challenge.value >= challenge.target,
+    progress: `${Math.min(challenge.value, challenge.target)} / ${challenge.target}`,
+  }));
+}
+
+export function badgesForState({ xp = 0, activity = {}, focusStats = {}, cards = [], focusLog = [], includePeriodBadges = false } = {}, now = new Date()) {
   const streak = bestStreak(activity);
   const sessions = Math.max(0, Number(focusStats.sessions) || 0);
   const reviews = cards.reduce((total, card) => total + Math.max(0, Number(card.reps) || 0), 0);
@@ -208,11 +242,24 @@ export function badgesForState({ xp = 0, activity = {}, focusStats = {}, cards =
     { id: 'review-25', icon: '🎯', name: 'Sharpshooter', description: 'Review 25 cards', value: reviews, target: 25 },
     { id: 'level-5', icon: '👑', name: 'Scholar', description: 'Reach level 5', value: level, target: 5 },
   ];
-  return definitions.map((badge) => ({
+  const badges = definitions.map((badge) => ({
     ...badge,
     earned: badge.value >= badge.target,
     progress: `${Math.min(badge.value, badge.target)} / ${badge.target}`,
   }));
+  if (!includePeriodBadges) return badges;
+  const periodBadges = periodChallengesForState({ xp, activity, focusStats, cards, focusLog }, now)
+    .filter((challenge) => challenge.earned)
+    .map((challenge) => ({
+      id: challenge.id,
+      icon: challenge.icon,
+      name: challenge.title,
+      description: challenge.description,
+      earned: true,
+      progress: challenge.progress,
+      period: challenge.period,
+    }));
+  return [...badges, ...periodBadges];
 }
 
 export function shuffle(items, random = Math.random) {

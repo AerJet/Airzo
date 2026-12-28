@@ -400,6 +400,62 @@
     @media (max-width: 900px) {
       #reminderBanner { top: 84px; }
     }
+    .home-hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: center; margin-bottom: 20px; }
+    .home-hero h2 { margin: 8px 0; font-size: clamp(1.7rem, 3vw, 2.4rem); letter-spacing: -0.04em; }
+    .home-actions, .energy-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    .home-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .home-stat { padding: 16px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--bg); text-align: center; }
+    .home-stat strong { display: block; font-family: var(--font-mono); font-size: 1.6rem; }
+    .home-stat span { color: var(--ink-soft); font-size: 0.78rem; }
+    .home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-bottom: 20px; }
+    .home-grid h3, .home-quests h3 { margin-top: 0; }
+    .bookmark-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .bookmark-open { flex: 1; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; font: inherit; font-weight: 600; }
+    .bookmark-open:hover { color: var(--accent); }
+    .home-quests { margin-bottom: 28px; }
+    .challenge-card { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border); }
+    .challenge-card:last-child { border-bottom: 0; }
+    .challenge-card.ready { background: linear-gradient(90deg, transparent, rgba(217, 249, 157, 0.25)); }
+    .challenge-icon { font-size: 1.4rem; }
+    .challenge-copy p { margin: 3px 0 7px; color: var(--ink-soft); font-size: 0.84rem; }
+    .challenge-copy small { color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.7rem; }
+    .challenge-track { height: 7px; overflow: hidden; border-radius: 999px; background: var(--border); }
+    .challenge-track span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+    .challenge-card .btn { padding: 7px 10px; font-size: 0.76rem; }
+    .paper-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+    .paper-tabs button { padding: 9px 14px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; font-weight: 600; }
+    .paper-tabs button.active { background: var(--ink); color: #fff; }
+    .paper-panel { margin-bottom: 24px; }
+    .paper-panel textarea { width: 100%; min-height: 130px; padding: 12px 14px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; }
+    .paper-panel input[type="file"] { max-width: 100%; margin: 8px 0; }
+    .paper-panel label { display: block; margin: 14px 0; font-weight: 600; }
+    .pdf-stage { position: relative; max-width: 100%; margin: 16px 0; overflow: auto; border: 1.5px solid var(--ink); border-radius: 12px; background: var(--surface); }
+    .pdf-stage canvas { display: block; }
+    .pdf-text-layer { position: absolute; inset: 0; overflow: hidden; }
+    .pdf-text-span { position: absolute; color: rgba(17, 24, 39, 0.01); white-space: pre; line-height: 1; cursor: text; }
+    .pdf-highlight { position: absolute; z-index: 2; border-radius: 3px; background: rgba(217, 249, 157, 0.65); pointer-events: none; }
+    .annotation-note, .paper-result { margin: 10px 0; padding: 14px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); }
+    .annotation-note p { color: var(--ink-soft); }
+    .paper-result input[type="text"], .paper-result input[type="number"] { padding: 9px 11px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--bg); color: var(--ink); }
+    .paper-result textarea { min-height: 80px; margin-top: 8px; }
+    .mark-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .review-confirm { display: flex !important; align-items: center; gap: 8px; margin: 14px 0 !important; font-weight: 500 !important; }
+    .review-confirm input { width: auto !important; margin: 0 !important; }
+    .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 20px; }
+    .profile-avatar { display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; margin-bottom: 12px; border-radius: 20px; background: var(--ink); color: var(--lime); font-size: 2rem; font-weight: 700; }
+    .profile-grid label { display: block; margin: 12px 0; font-weight: 600; }
+    .profile-grid input, .profile-grid select { width: 100%; margin-top: 5px; padding: 10px 12px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; }
+    .skill-row, .season-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; margin: 12px 0; }
+    .skill-row .challenge-track { grid-column: 1 / -1; }
+    .skill-row small, .season-row small { color: var(--ink-soft); }
+    body[data-theme="ocean"] { --lime: #bae6fd; --accent: #0284c7; }
+    body[data-theme="sunset"] { --lime: #fed7aa; --accent: #ea580c; }
+    body[data-theme="midnight"] { --bg: #111827; --surface: #1f2937; --ink: #f9fafb; --ink-soft: #d1d5db; --border: #4b5563; --lime: #a3e635; }
+    @media (max-width: 900px) {
+      .home-hero, .home-grid, .profile-grid, .mark-grid { grid-template-columns: 1fr; }
+      .challenge-card { grid-template-columns: auto 1fr; }
+      .challenge-card .btn { grid-column: 2; justify-self: start; }
+    }
   </style>
 </head>
 <body>
@@ -416,13 +472,15 @@
       </div>
 
       <nav class="nav-links">
-        <a href="#/">Library</a>
+        <a href="#/">Home</a>
+        <a href="#/papers">Papers</a>
         <a href="#/notes">Notes</a>
         <a href="#/tracker" id="navTracker">Tracker</a>
         <a href="#/calendar">Calendar</a>
         <a href="#/review/all">Review</a>
         <a href="#/focus">Focus</a>
         <a href="#/progress">Progress</a>
+        <a href="#/profile">Profile</a>
         <a href="about.html">About</a>
       </nav>
 
@@ -438,6 +496,57 @@
     <div class="app-alert" id="appAlert" role="alert"></div>
 
     <section id="viewLibrary">
+      <div class="home-hero bento-card">
+        <div>
+          <span class="eyebrow">STUDY HOME</span>
+          <h2 id="homeGreeting">Ready when you are.</h2>
+          <p class="muted" id="homeRecommendation">Your next study session is one click away.</p>
+          <div class="home-actions">
+            <button type="button" class="btn btn-primary" id="homeStartBtn">Start recommended →</button>
+            <a href="#/review/all" class="btn btn-secondary">Review due</a>
+            <button type="button" class="btn btn-ghost" id="homeVoiceBtn">Voice start</button>
+            <button type="button" class="btn btn-ghost" id="homeOfflineBtn">Save offline pack</button>
+          </div>
+        </div>
+        <div class="home-stats">
+          <div class="home-stat"><strong id="homeDueCount">0</strong><span>due cards</span></div>
+          <div class="home-stat"><strong id="homeStreak">0</strong><span>day streak</span></div>
+          <div class="home-stat"><strong id="homeXp">0</strong><span>total XP</span></div>
+        </div>
+      </div>
+      <div class="home-grid">
+        <div class="bento-card">
+          <div class="bento-tag">CONTINUE</div>
+          <h3>Pick up where you left off</h3>
+          <div id="homeContinue"></div>
+        </div>
+        <div class="bento-card">
+          <div class="bento-tag">PINNED SOURCES</div>
+          <h3>Your study sources</h3>
+          <div id="homeBookmarks"></div>
+          <form id="bookmarkForm" class="inline-form">
+            <select id="bookmarkSource" aria-label="Source to bookmark"></select>
+            <input type="text" id="bookmarkTitle" placeholder="Label (optional)" maxlength="120">
+            <div id="bookmarkUrlWrap" hidden><input type="url" id="bookmarkUrl" placeholder="https://…"></div>
+            <button type="submit" class="btn btn-secondary">Pin source</button>
+          </form>
+        </div>
+        <div class="bento-card">
+          <div class="bento-tag">YOUR ENERGY</div>
+          <h3>Choose a session</h3>
+          <div class="energy-row">
+            <button type="button" class="btn btn-ghost" data-energy="2">2 min</button>
+            <button type="button" class="btn btn-ghost" data-energy="10">10 min</button>
+            <button type="button" class="btn btn-ghost" data-energy="25">25 min</button>
+          </div>
+          <div id="homeNextUp"></div>
+        </div>
+      </div>
+      <div class="bento-card home-quests">
+        <div class="bento-tag">WEEKLY QUESTS</div>
+        <h3>Small goals, real momentum</h3>
+        <div id="homeQuests"></div>
+      </div>
       <div class="app-row">
         <div>
           <span class="eyebrow">DASHBOARD</span>
@@ -749,6 +858,11 @@
           <p class="muted" style="margin-top:10px;">Last 6 months · darker = more activity</p>
         </div>
       </div>
+      <div class="bento-card home-quests">
+        <div class="bento-tag">WEEKLY &amp; MONTHLY QUESTS</div>
+        <h3>Keep your momentum going</h3>
+        <div id="progressChallenges"></div>
+      </div>
     </section>
     <section id="viewTracker" hidden>
       <div class="app-row">
@@ -827,6 +941,115 @@
           <div class="calendar-grid" id="calendarGrid"></div>
         </div>
       </div>
+    </section>
+
+    <section id="viewPapers" hidden>
+      <div class="app-row">
+        <div><span class="eyebrow">PAPER STUDIO</span><h1>Annotate, practice, and improve.</h1></div>
+        <a href="#/" class="btn btn-ghost">← Study Home</a>
+      </div>
+      <div class="paper-tabs" role="tablist" aria-label="Paper tools">
+        <button type="button" class="active" data-paper-tab="annotate">Annotate PDF</button>
+        <button type="button" data-paper-tab="practice">Past papers</button>
+        <button type="button" data-paper-tab="marking">AI marking</button>
+      </div>
+      <div class="paper-panel" id="paperTabAnnotate">
+        <div class="bento-card">
+          <div class="bento-tag">PDF ANNOTATOR</div>
+          <h3>Make the paper your own.</h3>
+          <p class="muted">Upload a text-based PDF, select text to highlight it, and attach notes. Annotations stay on this device and can be exported.</p>
+          <input type="file" id="annotatorPdfInput" accept="application/pdf" hidden>
+          <button type="button" class="btn btn-primary" id="annotatorUploadBtn">Choose PDF</button>
+          <div id="annotatorEmpty" class="muted" style="margin-top:16px;">Your PDF preview and annotation tools will appear here.</div>
+          <div id="annotatorWorkspace" hidden>
+            <div class="app-row">
+              <button type="button" class="btn btn-ghost" id="annotatorPrev">←</button>
+              <strong id="annotatorPageLabel">Page 1</strong>
+              <button type="button" class="btn btn-ghost" id="annotatorNext">→</button>
+              <a href="#" target="_blank" rel="noopener" class="btn btn-ghost" id="annotatorOriginal">Open original</a>
+            </div>
+            <div class="pdf-stage" id="pdfStage"><canvas id="annotatorCanvas"></canvas><div class="pdf-text-layer" id="pdfTextLayer"></div></div>
+            <div class="app-row">
+              <button type="button" class="btn btn-secondary" id="highlightSelectionBtn">Highlight selection</button>
+              <button type="button" class="btn btn-secondary" id="annotationNoteBtn">Add note to selection</button>
+              <button type="button" class="btn btn-primary" id="saveAnnotationsBtn">Save annotations</button>
+              <button type="button" class="btn btn-ghost" id="exportAnnotationsBtn">Export notes</button>
+            </div>
+            <div id="annotationNotes"></div>
+          </div>
+        </div>
+      </div>
+      <div class="paper-panel" id="paperTabPractice" hidden>
+        <div class="bento-card">
+          <div class="bento-tag">PAST PAPER PRACTICE</div>
+          <h3>Turn an old paper into a study session.</h3>
+          <p class="muted">Upload a text-based PDF or paste the paper text. Airzo splits it into questions and keeps your answers and review on this device.</p>
+          <input type="file" id="paperPdfInput" accept="application/pdf">
+          <textarea id="paperTextInput" placeholder="Paste past paper questions here, or upload a PDF above."></textarea>
+          <div class="app-row">
+            <label for="paperMinutes">Time limit</label>
+            <select id="paperMinutes"><option value="5">5 minutes</option><option value="10" selected>10 minutes</option><option value="20">20 minutes</option></select>
+            <button type="button" class="btn btn-primary" id="loadPaperBtn">Load paper</button>
+          </div>
+          <div id="paperPractice" hidden>
+            <div class="app-row"><span class="sync-status" id="paperTimer">10:00</span><span class="sync-status" id="paperProgress"></span></div>
+            <h3 id="paperQuestion"></h3>
+            <textarea id="paperAnswer" placeholder="Write your answer…"></textarea>
+            <div class="app-row"><button type="button" class="btn btn-ghost" id="paperPrev">← Previous</button><button type="button" class="btn btn-secondary" id="paperNext">Next →</button><button type="button" class="btn btn-primary" id="paperSubmit">Submit paper</button></div>
+          </div>
+          <div id="paperResults" hidden></div>
+        </div>
+        <div class="bento-card">
+          <div class="bento-tag">SAVED ATTEMPTS</div>
+          <h3>Your paper history</h3>
+          <div id="paperHistory"></div>
+        </div>
+      </div>
+      <div class="paper-panel" id="paperTabMarking" hidden>
+        <div class="bento-card">
+          <div class="bento-tag">AI-ASSISTED MARKING</div>
+          <h3>Upload the mark scheme. Review every mark.</h3>
+          <p class="muted">Add a text-based question paper, mark scheme, and student answers. AI suggests marks and feedback; you can edit everything before saving. Scanned documents need OCR first.</p>
+          <div class="mark-grid">
+            <label>Question paper<input type="file" id="markPaperFile" accept=".pdf,.txt"><textarea id="markPaperText" placeholder="Question paper text"></textarea></label>
+            <label>Mark scheme<input type="file" id="markSchemeFile" accept=".pdf,.txt"><textarea id="markSchemeText" placeholder="Mark scheme and marking points"></textarea></label>
+            <label>Student answers<input type="file" id="markAnswersFile" accept=".pdf,.txt"><textarea id="markAnswersText" placeholder="Student answers"></textarea></label>
+          </div>
+          <button type="button" class="btn btn-primary" id="markSubmitBtn">Suggest marks with AI</button>
+          <div id="markResults" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="viewProfile" hidden>
+      <div class="app-row">
+        <div><span class="eyebrow">STUDENT PROFILE</span><h1>Your rewards, your journey.</h1></div>
+        <a href="#/progress" class="btn btn-ghost">Full progress →</a>
+      </div>
+      <div class="profile-grid">
+        <div class="bento-card">
+          <div id="profileAvatar" class="profile-avatar">A</div>
+          <h3 id="profileDisplayName">Airzo student</h3>
+          <p class="muted" id="profileLevel"></p>
+          <div id="profileStats" class="home-actions"></div>
+          <label>Display name<input type="text" id="profileNameInput" maxlength="80" placeholder="Your name"></label>
+          <label>Avatar
+            <select id="profileAvatarSelect">
+              <option value="A" data-level="1">A · Airzo</option><option value="🦉" data-level="3">🦉 · Sharp scholar</option><option value="🚀" data-level="5">🚀 · Momentum</option><option value="👑" data-level="10">👑 · Legend</option>
+            </select>
+          </label>
+          <label>Theme
+            <select id="profileThemeSelect"><option value="lime" data-level="1">Electric lime</option><option value="ocean" data-level="3">Ocean</option><option value="sunset" data-level="5">Sunset</option><option value="midnight" data-level="10">Midnight</option></select>
+          </label>
+          <button type="button" class="btn btn-primary" id="saveProfileBtn">Save profile</button>
+        </div>
+        <div class="bento-card">
+          <div class="bento-tag">REWARD SHOWCASE</div><h3>Badges and unlocks</h3><div id="profileBadgeStats"></div><div class="badge-grid" id="profileBadges"></div>
+        </div>
+        <div class="bento-card"><div class="bento-tag">SUBJECT SKILL TREE</div><h3>Mastery by deck</h3><div id="profileSkills"></div></div>
+        <div class="bento-card"><div class="bento-tag">SEASON & RECOVERY</div><h3>Progress with balance</h3><div id="profileSeason"></div><div class="home-actions"><button type="button" class="btn btn-secondary" id="restDayBtn">Log rest day</button><button type="button" class="btn btn-ghost" id="shareProfileBtn">Copy buddy invite</button></div></div>
+      </div>
+      <div class="bento-card"><div class="bento-tag">WEEKLY & MONTHLY QUESTS</div><h3>Choose your next challenge</h3><div id="profileChallenges"></div></div>
     </section>
   </main>
 

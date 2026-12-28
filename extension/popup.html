@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Airzo companion</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <header>
+      <span class="logo">A</span>
+      <div><h1>Airzo companion</h1><p>Clip a source or protect a focus sprint.</p></div>
+    </header>
+    <section>
+      <h2>Web clip</h2>
+      <p class="muted">Save the active page as a note in Airzo.</p>
+      <button type="button" class="primary" id="clipBtn">Clip active page</button>
+      <label>Airzo app URL<input type="url" id="airzoUrl" placeholder="https://airzo.vercel.app/app.html"></label>
+      <label class="check"><input type="checkbox" id="guestMode"> Open in guest mode</label>
+    </section>
+    <section>
+      <h2>Focus blocking</h2>
+      <label>Minutes<input type="number" id="minutes" min="1" max="180" value="25"></label>
+      <label>Sites to block<textarea id="sites" placeholder="youtube.com, instagram.com"></textarea></label>
+      <p class="muted">Enter domains separated by commas or new lines. Matching subdomains are blocked too.</p>
+      <div class="actions"><button type="button" class="primary" id="startBtn">Start focus</button><button type="button" id="stopBtn">Stop</button></div>
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

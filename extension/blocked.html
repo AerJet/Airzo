@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Airzo focus break</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <header><span class="logo">A</span><div><h1>Focus break</h1><p>This site is paused while your Airzo focus session is active.</p></div></header>
+    <section>
+      <p class="muted" id="blockedUrl"></p>
+      <button type="button" class="primary" id="stopBtn">End focus session</button>
+      <p id="status" role="status"></p>
+    </section>
+  </main>
+  <script src="blocked.js"></script>
+</body>
+</html>

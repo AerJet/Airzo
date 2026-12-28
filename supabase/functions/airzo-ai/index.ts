@@ -104,6 +104,54 @@ async function transcript(url: string) {
   return json({ text });
 }
 
+async function mark(questionPaper: string, markScheme: string, answers: string) {
+  if (!questionPaper.trim() || !markScheme.trim() || !answers.trim()) {
+    return json({ error: 'Question paper, mark scheme, and answers are required.' }, 400);
+  }
+  if ([questionPaper, markScheme, answers].some((value) => value.length > 16000)) {
+    return json({ error: 'Each marking input must be 16,000 characters or fewer.' }, 413);
+  }
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${GROQ_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: 'llama-3.1-8b-instant',
+      temperature: 0.1,
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'system',
+          content: `You assist a teacher with marking. Compare the student answers with the supplied mark scheme. Return ONLY JSON of the form {"results":[{"question":"...","awarded":0,"max":1,"feedback":"...","modelAnswer":"..."}]}. Use the question text from the paper, award only marks supported by the mark scheme, keep awarded between zero and max, and give concise feedback plus the expected marking point. Do not invent marks or claim to be a teacher.`,
+        },
+        { role: 'user', content: `QUESTION PAPER:\n${questionPaper}\n\nMARK SCHEME:\n${markScheme}\n\nSTUDENT ANSWERS:\n${answers}` },
+      ],
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) return json({ error: data.error?.message || data.message || 'AI marking failed.' }, 502);
+  try {
+    const parsed = JSON.parse(data.choices[0].message.content);
+    if (!Array.isArray(parsed.results) || !parsed.results.length) throw new Error('Missing results');
+    const results = parsed.results.map((result: Record<string, unknown>, index: number) => {
+      const max = Math.max(1, Number(result.max) || 1);
+      const awarded = Math.min(max, Math.max(0, Number(result.awarded) || 0));
+      return {
+        question: String(result.question || `Question ${index + 1}`),
+        awarded,
+        max,
+        feedback: String(result.feedback || ''),
+        modelAnswer: String(result.modelAnswer || ''),
+      };
+    });
+    return json({ results });
+  } catch {
+    return json({ error: 'Could not parse the AI marking response.' }, 502);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
@@ -116,6 +164,7 @@ Deno.serve(async (req) => {
     if (!user) return json({ error: 'Invalid session.' }, 401);
 
     const { action, ...payload } = await req.json();
+    if (action === 'mark') return await mark(String(payload.questionPaper || ''), String(payload.markScheme || ''), String(payload.answers || ''));
     if (action === 'generate') return await generate(payload.text, Number(payload.count) || 8);
     if (action === 'transcript') return await transcript(payload.url || '');
     return json({ error: 'Unknown action.' }, 400);

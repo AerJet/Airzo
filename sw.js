@@ -1,10 +1,11 @@
-const CACHE = 'airzo-v13';
+const CACHE = 'airzo-v14';
 const CORE = [
   './',
   'index.html',
   'app.html',
   'app.js',
   'engine.js',
+  'v2.js',
   'welcome.css',
   'manifest.json',
   'icon.svg',
