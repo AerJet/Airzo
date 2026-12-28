@@ -194,6 +194,27 @@ export function bestStreak(activity) {
   return best;
 }
 
+export function badgesForState({ xp = 0, activity = {}, focusStats = {}, cards = [] } = {}) {
+  const streak = bestStreak(activity);
+  const sessions = Math.max(0, Number(focusStats.sessions) || 0);
+  const reviews = cards.reduce((total, card) => total + Math.max(0, Number(card.reps) || 0), 0);
+  const level = levelFromXp(xp).level;
+  const definitions = [
+    { id: 'first-spark', icon: '🌱', name: 'First Spark', description: 'Earn your first 10 XP', value: xp, target: 10 },
+    { id: 'streak-3', icon: '🔥', name: 'On a Roll', description: 'Study 3 days in a row', value: streak, target: 3 },
+    { id: 'streak-7', icon: '⚡', name: 'Week Warrior', description: 'Study 7 days in a row', value: streak, target: 7 },
+    { id: 'focus-1', icon: '🧘', name: 'Deep Work', description: 'Complete 1 focus session', value: sessions, target: 1 },
+    { id: 'focus-5', icon: '🏔️', name: 'Focus Master', description: 'Complete 5 focus sessions', value: sessions, target: 5 },
+    { id: 'review-25', icon: '🎯', name: 'Sharpshooter', description: 'Review 25 cards', value: reviews, target: 25 },
+    { id: 'level-5', icon: '👑', name: 'Scholar', description: 'Reach level 5', value: level, target: 5 },
+  ];
+  return definitions.map((badge) => ({
+    ...badge,
+    earned: badge.value >= badge.target,
+    progress: `${Math.min(badge.value, badge.target)} / ${badge.target}`,
+  }));
+}
+
 export function shuffle(items, random = Math.random) {
   return shuffled(items, random);
 }
