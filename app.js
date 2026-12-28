@@ -5,6 +5,7 @@ import {
   parseInlineCard, paragraphIndexAt, noteSourceForCard,
   dedupeNewCards, examPacing, daysUntilDate, cramWindowAvailable, parsePageLinks, comboMultiplier, buildIcs, remindersDue, chunkText,
 } from './engine.js';
+import { initV2 } from './v2.js';
 
 const SUPABASE_URL = 'https://ugybfkckyxjwqkmyvzwz.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_pXlctYCCkPobf7pAJZH8MQ_aGP0Uw21';
@@ -18,6 +19,7 @@ const LS_EVENTS = 'airzo.events';
 const LS_ACTIVE_WORKSPACE = 'airzo.activeWorkspace';
 const LS_NOTIFIED = 'airzo.notifiedReminders';
 const LS_SNOOZES = 'airzo.snoozes';
+const LS_FOCUS_LOG = 'airzo.focusLog';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { flowType: 'implicit', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
@@ -25,7 +27,8 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-const state = { decks: [], cards: [], notes: [], workspaces: [], tracker: [], events: [], activeWorkspaceId: null, session: null, xp: 0, focusStats: { minutes: 0, sessions: 0 }, activity: {} };
+const state = { decks: [], cards: [], notes: [], workspaces: [], tracker: [], events: [], activeWorkspaceId: null, session: null, xp: 0, focusStats: { minutes: 0, sessions: 0 }, focusLog: [], activity: {} };
+let v2 = null;
 
 const WORKSPACE_LABELS = {
   student: { tracker: 'Exams & Assignments', nav: 'Tracker', exam: 'Exam', assignment: 'Assignment', newItem: 'New exam or assignment' },
@@ -70,6 +73,8 @@ function currentBadges() {
     xp: state.xp,
     activity: state.activity,
     focusStats: state.focusStats,
+    focusLog: state.focusLog,
+    includePeriodBadges: true,
     cards: state.cards,
   });
 }
@@ -163,6 +168,8 @@ function loadLocal() {
   state.tracker = parse(LS_TRACKER, []);
   state.events = parse(LS_EVENTS, []);
   state.activeWorkspaceId = localStorage.getItem(LS_ACTIVE_WORKSPACE) || null;
+  const focusLog = parse(LS_FOCUS_LOG, []);
+  if (Array.isArray(focusLog)) state.focusLog = focusLog;
 }
 
 function saveLocal() {
@@ -172,6 +179,7 @@ function saveLocal() {
   localStorage.setItem(LS_WORKSPACES, JSON.stringify(state.workspaces));
   localStorage.setItem(LS_TRACKER, JSON.stringify(state.tracker));
   localStorage.setItem(LS_EVENTS, JSON.stringify(state.events));
+  localStorage.setItem(LS_FOCUS_LOG, JSON.stringify(state.focusLog));
 }
 
 function scheduleSync() {
@@ -282,7 +290,7 @@ function starterPackFor(type) {
 
 function ensureWorkspace() {
   if (!state.workspaces.length) {
-    const role = ['student', 'personal', 'company'].includes(state.session.user.user_metadata?.role)
+    const role = ['student', 'personal', 'company'].includes(state.session?.user?.user_metadata?.role)
       ? state.session.user.user_metadata.role
       : 'student';
     const workspace = { id: uid(), type: role, name: role === 'student' ? 'Student space' : role === 'personal' ? 'Personal space' : 'Company space', created_at: nowIso(), updated_at: nowIso() };
@@ -373,6 +381,7 @@ function askSelect(title, options, { multiple = false } = {}) {
 }
 
 async function callFunction(payload) {
+  if (!state.session?.access_token) throw new Error('Sign in to use Airzo AI.');
   const res = await fetch(FUNCTION_URL, {
     method: 'POST',
     headers: {
@@ -543,7 +552,7 @@ function renderDeck(id) {
 }
 
 function showView(name) {
-  const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus', progress: 'viewProgress', notes: 'viewNotes', tracker: 'viewTracker', calendar: 'viewCalendar' };
+  const views = { library: 'viewLibrary', deck: 'viewDeck', review: 'viewReview', quiz: 'viewQuiz', focus: 'viewFocus', progress: 'viewProgress', notes: 'viewNotes', tracker: 'viewTracker', calendar: 'viewCalendar', papers: 'viewPapers', profile: 'viewProfile' };
   for (const [key, id] of Object.entries(views)) {
     const el = $(id);
     el.hidden = key !== name;
@@ -561,6 +570,7 @@ function showLibrary() {
   renderDeckGrid();
   renderDeckSelect();
   $('weakCount').textContent = wsCards().filter((c) => c.lapses > 0).length;
+  v2?.renderHome();
 }
 
 function render() {
@@ -789,6 +799,7 @@ function route() {
   if (review?.timerId) clearInterval(review.timerId);
   if (parts[0] !== 'review') review = null;
   if (parts[0] !== 'quiz') cancelQuiz();
+  if (v2?.route(parts)) return;
   if (parts[0] === 'deck' && parts[1]) {
     showView('deck');
     renderDeck(parts[1]);
@@ -814,6 +825,7 @@ function route() {
   } else if (parts[0] === 'progress') {
     showView('progress');
     renderHeatmap();
+    v2?.renderChallenges('progressChallenges');
   } else if (parts[0] === 'notes') {
     showNotes(parts[1] || currentNoteId, parts[2] === undefined ? null : Number(parts[2]));
   } else {
@@ -892,6 +904,7 @@ function renderFocusStats() {
 
 function saveFocusStats() {
   localStorage.setItem('airzo.focusStats', JSON.stringify(state.focusStats));
+  localStorage.setItem(LS_FOCUS_LOG, JSON.stringify(state.focusLog));
   renderFocusStats();
   syncGamification();
   if (!state.session) return;
@@ -915,6 +928,7 @@ function renderFocus() {
 }
 
 function startFocusSession(minutes) {
+  if (focusSession?.timerId) clearInterval(focusSession.timerId);
   ensureAudio();
   ensureNotificationPermission();
   const totalSeconds = Math.round(minutes * 60);
@@ -964,6 +978,8 @@ function completeFocusPhase() {
     addXp(gained);
     state.focusStats.sessions += 1;
     state.focusStats.minutes += focusSession.minutes;
+    state.focusLog.push({ at: nowIso(), minutes: focusSession.minutes });
+    state.focusLog = state.focusLog.slice(-500);
     saveFocusStats();
     logActivity();
     playChime();
@@ -1446,7 +1462,9 @@ function checkReminders() {
 
 function buildCommands() {
   const cmds = [
-    { label: 'Go to Library', run: () => { location.hash = '#/'; } },
+    { label: 'Go to Study Home', run: () => { location.hash = '#/'; } },
+    { label: 'Open Paper Studio', run: () => { location.hash = '#/papers'; } },
+    { label: 'Open student profile', run: () => { location.hash = '#/profile'; } },
     { label: 'Review due cards', run: () => { location.hash = '#/review/all'; } },
     { label: 'Weak cards trainer', run: () => { location.hash = '#/review/weak'; } },
     { label: 'Drill weak cards (60s speed round)', run: () => { location.hash = '#/review/weak/drill'; } },
@@ -2044,6 +2062,10 @@ document.addEventListener('keydown', (e) => {
 });
 
 $('logoutBtn').addEventListener('click', async () => {
+  if (new URLSearchParams(location.search).get('guest') === '1') {
+    location.href = 'index.html';
+    return;
+  }
   await supabase.auth.signOut();
   location.href = 'auth.html';
 });
@@ -2564,30 +2586,35 @@ async function initApp() {
     location.href = `auth.html?${errorParams.toString()}`;
     return;
   }
+  const guestMode = queryParams.get('guest') === '1';
   let session = null;
-  try {
-    session = await waitForSession();
-  } catch {
-    session = null;
-  }
-  if (!session) {
-    location.href = `auth.html?reason=${storageAvailable() ? 'auth' : 'storage'}`;
-    return;
+  if (!guestMode) {
+    try {
+      session = await waitForSession();
+    } catch {
+      session = null;
+    }
+    if (!session) {
+      location.href = `auth.html?reason=${storageAvailable() ? 'auth' : 'storage'}`;
+      return;
+    }
   }
   state.session = session;
-  const metaXp = Number(session.user.user_metadata?.xp || 0);
+  $('logoutBtn').textContent = guestMode ? 'Exit guest' : 'Log out';
+  const metadata = session?.user?.user_metadata || {};
+  const metaXp = Number(metadata.xp || 0);
   const localXp = Number(localStorage.getItem('airzo.xp') || 0);
-  state.xp = Math.max(metaXp, localXp);
+  state.xp = Math.max(metaXp, localXp) || 0;
   localStorage.setItem('airzo.xp', String(state.xp));
   renderXp();
-  const metaFocus = session.user.user_metadata?.focus || {};
+  const metaFocus = metadata.focus || {};
   let localStats = {};
   try {
     localStats = JSON.parse(localStorage.getItem('airzo.focusStats') || '{}');
   } catch {}
   state.focusStats = {
-    minutes: Math.max(Number(localStats.minutes || 0), Number(metaFocus.minutes || 0)),
-    sessions: Math.max(Number(localStats.sessions || 0), Number(metaFocus.sessions || 0)),
+    minutes: Math.max(Number(localStats.minutes || 0), Number(metaFocus.minutes || 0)) || 0,
+    sessions: Math.max(Number(localStats.sessions || 0), Number(metaFocus.sessions || 0)) || 0,
   };
   localStorage.setItem('airzo.focusStats', JSON.stringify(state.focusStats));
   renderFocusStats();
@@ -2595,7 +2622,7 @@ async function initApp() {
   try {
     localActivity = JSON.parse(localStorage.getItem('airzo.activity') || '{}');
   } catch {}
-  const metaActivity = session.user.user_metadata?.activity || {};
+  const metaActivity = metadata.activity || {};
   const activity = { ...localActivity };
   for (const [k, v] of Object.entries(metaActivity)) {
     activity[k] = Math.max(activity[k] || 0, Number(v) || 0);
@@ -2603,8 +2630,10 @@ async function initApp() {
   state.activity = activity;
   localStorage.setItem('airzo.activity', JSON.stringify(activity));
   loadLocal();
-  await pullMerge();
+  if (session) await pullMerge();
   ensureWorkspace();
+  v2?.loadSession();
+  v2?.handleClip();
   syncGamification({ announce: false });
   route();
   setInterval(checkReminders, 20000);
@@ -2612,8 +2641,15 @@ async function initApp() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+v2 = initV2({
+  state, $, esc, toast, saveLocal, scheduleSync, showView, startReview, startFocusSession,
+  callFunction, extractPdfText, addXp, logActivity, syncGamification, renderXp, currentBadges,
+  wsDecks, wsNotes, wsCards, wsTracker, createDeck, addCards, supabase,
+});
 initApp();
 
 supabase.auth.onAuthStateChange((event) => {
-  if (event === 'SIGNED_OUT') location.href = 'auth.html?reason=signed-out';
+  if (event === 'SIGNED_OUT' && new URLSearchParams(location.search).get('guest') !== '1') {
+    location.href = 'auth.html?reason=signed-out';
+  }
 });
