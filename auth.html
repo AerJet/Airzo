@@ -97,6 +97,12 @@
       box-shadow: 3px 3px 0 var(--ink);
     }
 
+    .field-group select:focus {
+      background: var(--surface);
+      box-shadow: 3px 3px 0 var(--ink);
+      outline: none;
+    }
+
     .auth-submit {
       width: 100%;
       margin-top: 6px;
@@ -182,6 +188,15 @@
           <input type="password" id="passwordInput" placeholder="••••••••" minlength="6" required>
         </div>
 
+        <div class="field-group" id="roleGroup" hidden>
+          <label for="roleInput">I AM JOINING AS</label>
+          <select id="roleInput" style="width:100%;padding:11px 14px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);font-family:var(--font-body);font-size:0.96rem;color:var(--ink);">
+            <option value="student">Student — exams, assignments, XP streaks</option>
+            <option value="personal">Personal — goals, projects, self-paced</option>
+            <option value="company">Company — team playbooks, deadlines</option>
+          </select>
+        </div>
+
         <button type="submit" class="btn btn-primary auth-submit" id="submitBtn">
           Log in to Airzo →
         </button>
@@ -220,12 +235,14 @@
         authTitle.textContent = 'Welcome back.';
         authSubtitle.textContent = 'Sync your decks and study streaks across devices.';
         submitBtn.textContent = 'Log in to Airzo →';
+        document.getElementById('roleGroup').hidden = true;
       } else {
         tabSignup.classList.add('active');
         tabLogin.classList.remove('active');
         authTitle.textContent = 'Create your free account.';
         authSubtitle.textContent = 'Unlimited decks, zero paywalls, free forever.';
         submitBtn.textContent = 'Create free account →';
+        document.getElementById('roleGroup').hidden = false;
       }
     }
 
@@ -283,7 +300,8 @@
             email,
             password,
             options: {
-              emailRedirectTo: new URL('app.html', window.location.href).href
+              emailRedirectTo: new URL('app.html', window.location.href).href,
+              data: { role: document.getElementById('roleInput').value }
             }
           });
           if (error) throw error;
