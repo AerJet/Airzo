@@ -1,4 +1,4 @@
-const CACHE = 'airzo-v15';
+const CACHE = 'airzo-v16';
 const CORE = [
   './',
   'index.html',

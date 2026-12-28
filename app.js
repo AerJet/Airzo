@@ -90,7 +90,7 @@ function levelTitle(level) {
 function renderGamification(badgeList = currentBadges()) {
   const { level, intoLevel, needed } = levelFromXp(state.xp);
   const earnedCount = badgeList.filter((badge) => badge.earned).length;
-  $('xpChip').textContent = `⚡ ${state.xp} XP · Lvl ${level}`;
+  $('xpChip').textContent = `${state.xp} XP · Lvl ${level}`;
   $('xpChip').title = `${earnedCount} badges earned · ${intoLevel}/${needed} XP to next level`;
   const panel = $('xpCard');
   if (!panel) return;

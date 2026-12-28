@@ -9,39 +9,116 @@
   <meta name="theme-color" content="#a3e635">
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=Plus+Jakarta+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
   <style>
+    :root { --nav-w: 248px; --topbar-h: 60px; }
     .app-main { padding-top: 36px; padding-bottom: 64px; }
 
-    .app-navbar .nav-content {
-      height: auto;
-      min-height: 70px;
-      flex-wrap: wrap;
-      justify-content: flex-start;
-      gap: 12px 16px;
-      padding-top: 12px;
-      padding-bottom: 12px;
-    }
+    .ico { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .btn .ico { width: 16px; height: 16px; }
 
-    .app-navbar .workspace-switcher { order: 1; }
-    .app-navbar .nav-actions {
-      order: 2;
-      margin-left: auto;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-      row-gap: 8px;
-    }
-    .app-navbar .nav-actions .btn,
-    .app-navbar .nav-actions .streak-chip {
-      flex-shrink: 0;
-      white-space: nowrap;
-    }
-    .app-navbar .nav-links {
+    /* App shell: fixed sidebar on desktop, drawer on mobile */
+    .app-nav {
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: var(--nav-w);
       display: flex;
-      order: 3;
-      flex: 0 0 100%;
-      flex-wrap: wrap;
-      gap: 12px 24px;
+      flex-direction: column;
+      gap: 18px;
+      padding: 20px 16px;
+      background: var(--surface);
+      border-right: 1.5px solid var(--ink);
+      z-index: 120;
+      overflow-y: auto;
     }
-    .app-navbar .nav-links a { white-space: nowrap; }
+    .app-nav-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px; }
+    .app-nav .workspace-switcher { padding: 0 6px; }
+    .app-nav .workspace-switcher select { width: 100%; }
+
+    .nav-search {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 10px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--ink-soft);
+      font: inherit;
+      font-size: 0.88rem;
+      cursor: pointer;
+      text-align: left;
+    }
+    .nav-search:hover { border-color: var(--ink); color: var(--ink); }
+    .nav-search span { flex: 1; }
+    .nav-search kbd { font-family: var(--font-mono); font-size: 0.7rem; padding: 2px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+
+    .app-nav .nav-links { display: flex; flex-direction: column; gap: 2px; }
+    .nav-group-label { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); padding: 14px 10px 6px; }
+    .nav-group-label:first-child { padding-top: 0; }
+    .app-nav .nav-links a {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      color: var(--ink-soft);
+      font-weight: 600;
+      font-size: 0.92rem;
+      text-decoration: none;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .app-nav .nav-links a:hover { background: var(--bg); color: var(--ink); }
+    .app-nav .nav-links a[aria-current="page"] { background: var(--lime); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+    .app-nav-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .app-nav-foot .xp-chip { justify-content: center; padding: 8px 10px; }
+    .nav-logout { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-soft); font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; text-align: left; }
+    .nav-logout:hover { background: var(--bg); color: var(--ink); }
+
+    .icon-only-btn { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); cursor: pointer; }
+    .icon-only-btn:hover { border-color: var(--ink); }
+
+    .app-topbar { display: none; }
+    .nav-scrim { position: fixed; inset: 0; background: rgba(17, 24, 39, 0.4); z-index: 110; }
+    #navCloseBtn { display: none; }
+    .app-content { margin-left: var(--nav-w); min-width: 0; }
+
+    @media (max-width: 1023px) {
+      .app-content { margin-left: 0; }
+      .app-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: var(--topbar-h);
+        padding: 0 16px;
+        background: rgba(250, 250, 249, 0.92);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border);
+      }
+      body[data-theme="midnight"] .app-topbar { background: var(--surface); }
+      .app-nav { transform: translateX(-100%); transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1); box-shadow: none; }
+      .app-nav.open { transform: none; box-shadow: 8px 0 0 rgba(17, 24, 39, 0.08); }
+      #navCloseBtn { display: inline-flex; }
+    }
+    @media (min-width: 1024px) { .nav-scrim { display: none !important; } }
+
+    /* Calmer cards: no lifting of large containers on hover */
+    .app-main .bento-card:hover { transform: none; box-shadow: none; }
+    .app-main .btn-ghost { border-color: var(--border); }
+    .app-main .btn-ghost:hover { border-color: var(--ink); background: var(--surface); }
+    .app-main h1, .app-main h2, .app-main h3 { line-height: 1.15; }
+    .btn-label { display: inline; }
+    .page-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px; color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.76rem; font-weight: 700; text-decoration: none; }
+    .page-back:hover { color: var(--ink); }
+    .page-back .ico { width: 14px; height: 14px; }
+    .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); }
+    .toolbar-label { font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; color: var(--ink-soft); margin-right: 4px; }
+    .toolbar .btn { padding: 6px 12px; font-size: 0.82rem; box-shadow: none; }
+    .toolbar .spacer { flex: 1; }
+    .toolbar .btn-danger { color: var(--red); }
 
     .view-enter { animation: viewIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
     @keyframes viewIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -95,6 +172,8 @@
     }
 
     .deck-card { display: flex; flex-direction: column; gap: 10px; }
+    .deck-grid .deck-card { box-shadow: 4px 4px 0 var(--ink); transition: transform 0.15s ease, box-shadow 0.15s ease; }
+    .deck-grid .deck-card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
     .deck-card h3 { margin: 0; }
     .deck-meta { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-soft); }
     .deck-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
@@ -204,13 +283,13 @@
     .notes-page:not(.with-sidebar) { grid-template-columns: minmax(0, 1fr); }
     .notes-sidebar {
       position: sticky;
-      top: 132px;
-      max-height: calc(100vh - 156px);
+      top: 24px;
+      max-height: calc(100vh - 48px);
       overflow-y: auto;
       background: var(--surface);
-      border: 2px solid var(--ink);
+      border: 1.5px solid var(--ink);
       border-radius: 16px;
-      box-shadow: 8px 8px 0 var(--ink);
+      box-shadow: 4px 4px 0 var(--ink);
       padding: 16px;
       z-index: 50;
     }
@@ -226,7 +305,7 @@
       .notes-page:not(.with-sidebar) { display: block; }
       .notes-sidebar {
         position: fixed;
-        top: 96px;
+        top: calc(var(--topbar-h) + 12px);
         right: 12px;
         bottom: 24px;
         left: 12px;
@@ -378,7 +457,7 @@
       .calendar-day { min-height: 96px; }
     }
 
-    #reminderBanner { position: fixed; top: 124px; left: 50%; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 12px; background: var(--surface); border: 2px solid var(--ink); border-radius: 14px; box-shadow: 6px 6px 0 var(--ink); padding: 12px 18px; max-width: min(92vw, 560px); }
+    #reminderBanner { position: fixed; top: 20px; left: calc(50% + var(--nav-w) / 2); transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 12px; background: var(--surface); border: 2px solid var(--ink); border-radius: 14px; box-shadow: 6px 6px 0 var(--ink); padding: 12px 18px; max-width: min(92vw, 560px); }
     #reminderBanner .reminder-text { font-size: 0.88rem; font-weight: 600; }
 
     .modal-overlay { position: fixed; inset: 0; background: rgba(17, 24, 39, 0.4); display: flex; justify-content: center; padding: 12vh 16px 16px; z-index: 150; }
@@ -399,8 +478,15 @@
     .quiz-field label { display: block; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600; margin-bottom: 4px; color: var(--ink-soft); }
 
     .home-hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: center; margin-bottom: 20px; }
-    .home-hero h2 { margin: 8px 0; font-size: clamp(1.7rem, 3vw, 2.4rem); letter-spacing: -0.04em; }
+    .home-hero { box-shadow: 4px 4px 0 var(--ink); }
+    .home-hero h2 { margin: 8px 0 10px; font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.1; letter-spacing: -0.04em; text-wrap: balance; }
     .home-actions, .energy-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    .home-actions { margin-top: 20px; }
+    .home-quick { display: flex; gap: 6px 18px; flex-wrap: wrap; margin-top: 14px; }
+    .text-btn { padding: 0; border: 0; background: transparent; color: var(--ink-soft); font: inherit; font-family: var(--font-mono); font-size: 0.76rem; font-weight: 700; cursor: pointer; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 4px; }
+    .text-btn:hover { color: var(--ink); text-decoration-color: var(--ink); }
+    .energy-row .btn { flex: 1; }
+    .library-head { padding-top: 12px; border-top: 1px solid var(--border); margin-top: 12px; }
     .home-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .home-stat { padding: 16px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--bg); text-align: center; }
     .home-stat strong { display: block; font-family: var(--font-mono); font-size: 1.6rem; }
@@ -453,13 +539,14 @@
       .home-hero, .home-grid, .profile-grid, .mark-grid { grid-template-columns: 1fr; }
       .challenge-card { grid-template-columns: auto 1fr; }
       .challenge-card .btn { grid-column: 2; justify-self: start; }
-      #reminderBanner { top: 140px; }
+    }
+    @media (max-width: 1023px) {
+      #reminderBanner { top: calc(var(--topbar-h) + 12px); left: 50%; }
     }
     @media (max-width: 600px) {
       .container { padding-left: 16px; padding-right: 16px; }
       .app-main { padding-top: 24px; }
-      .app-navbar .nav-links { flex-wrap: nowrap; overflow-x: auto; gap: 16px; padding-bottom: 6px; }
-      .app-navbar .nav-links a { flex: 0 0 auto; }
+      .app-row > .app-row { width: 100%; }
       .deck-grid, .tracker-grid { grid-template-columns: minmax(0, 1fr); }
       .home-stat { padding: 12px 8px; }
       .home-stat strong { font-size: 1.35rem; }
@@ -493,38 +580,85 @@
 </head>
 <body>
 
-  <header class="navbar app-navbar">
-    <div class="container nav-content">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+      <symbol id="i-review" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol>
+      <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/></symbol>
+      <symbol id="i-notes" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+      <symbol id="i-papers" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol>
+      <symbol id="i-tracker" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+      <symbol id="i-progress" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></symbol>
+      <symbol id="i-profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol>
+      <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+      <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app-topbar">
+    <a href="index.html" class="logo">
+      <span class="logo-mark">A</span>
+      <span>Airzo</span>
+    </a>
+    <button type="button" class="icon-only-btn" id="navOpenBtn" aria-controls="appNav" aria-expanded="false" aria-label="Open navigation">
+      <svg class="ico"><use href="#i-menu"/></svg>
+    </button>
+  </div>
+
+  <aside class="app-nav" id="appNav" aria-label="Main">
+    <div class="app-nav-head">
       <a href="index.html" class="logo">
         <span class="logo-mark">A</span>
         <span>Airzo</span>
       </a>
-
-      <div class="workspace-switcher" id="workspaceSwitcher" hidden>
-        <select id="workspaceSelect" aria-label="Switch workspace"></select>
-      </div>
-
-      <nav class="nav-links">
-        <a href="#/">Home</a>
-        <a href="#/papers">Papers</a>
-        <a href="#/notes">Notes</a>
-        <a href="#/tracker" id="navTracker">Tracker</a>
-        <a href="#/calendar">Calendar</a>
-        <a href="#/review/all">Review</a>
-        <a href="#/focus">Focus</a>
-        <a href="#/progress">Progress</a>
-        <a href="#/profile">Profile</a>
-        <a href="about.html">About</a>
-      </nav>
-
-      <div class="nav-actions">
-        <button type="button" class="btn btn-ghost" id="cmdBtn" title="Command palette (⌘K)">⌘K</button>
-        <a href="#/progress" class="streak-chip xp-chip" id="xpChip" title="View XP progress and badges">⚡ 0 XP · Lvl 1</a>
-        <button type="button" class="btn btn-ghost" id="logoutBtn">Log out</button>
-      </div>
+      <button type="button" class="icon-only-btn" id="navCloseBtn" aria-label="Close navigation">
+        <svg class="ico"><use href="#i-x"/></svg>
+      </button>
     </div>
-  </header>
 
+    <div class="workspace-switcher" id="workspaceSwitcher" hidden>
+      <select id="workspaceSelect" aria-label="Switch workspace"></select>
+    </div>
+
+    <button type="button" class="nav-search" id="cmdBtn" title="Command palette (Ctrl/Cmd + K)">
+      <svg class="ico"><use href="#i-search"/></svg>
+      <span>Search &amp; commands</span>
+      <kbd>Ctrl K</kbd>
+    </button>
+
+    <nav class="nav-links" aria-label="App sections">
+      <span class="nav-group-label">Study</span>
+      <a href="#/" data-route="home"><svg class="ico"><use href="#i-home"/></svg><span>Home</span></a>
+      <a href="#/review/all" data-route="review"><svg class="ico"><use href="#i-review"/></svg><span>Review</span></a>
+      <a href="#/focus" data-route="focus"><svg class="ico"><use href="#i-focus"/></svg><span>Focus</span></a>
+      <a href="#/notes" data-route="notes"><svg class="ico"><use href="#i-notes"/></svg><span>Notes</span></a>
+      <a href="#/papers" data-route="papers"><svg class="ico"><use href="#i-papers"/></svg><span>Papers</span></a>
+      <span class="nav-group-label">Plan</span>
+      <a href="#/tracker" data-route="tracker"><svg class="ico"><use href="#i-tracker"/></svg><span id="navTracker">Tracker</span></a>
+      <a href="#/calendar" data-route="calendar"><svg class="ico"><use href="#i-calendar"/></svg><span>Calendar</span></a>
+      <span class="nav-group-label">You</span>
+      <a href="#/progress" data-route="progress"><svg class="ico"><use href="#i-progress"/></svg><span>Progress</span></a>
+      <a href="#/profile" data-route="profile"><svg class="ico"><use href="#i-profile"/></svg><span>Profile</span></a>
+      <a href="about.html"><svg class="ico"><use href="#i-info"/></svg><span>About</span></a>
+    </nav>
+
+    <div class="app-nav-foot">
+      <a href="#/progress" class="streak-chip xp-chip" id="xpChip" title="View XP progress and badges">0 XP · Lvl 1</a>
+      <button type="button" class="nav-logout" id="logoutBtn">Log out</button>
+    </div>
+  </aside>
+  <div class="nav-scrim" id="navScrim" hidden></div>
+
+  <div class="app-content">
   <main class="container app-main">
     <div class="app-alert" id="appAlert" role="alert"></div>
 
@@ -537,8 +671,10 @@
           <div class="home-actions">
             <button type="button" class="btn btn-primary" id="homeStartBtn">Start recommended →</button>
             <a href="#/review/all" class="btn btn-secondary">Review due</a>
-            <button type="button" class="btn btn-ghost" id="homeVoiceBtn">Voice start</button>
-            <button type="button" class="btn btn-ghost" id="homeOfflineBtn">Save offline pack</button>
+          </div>
+          <div class="home-quick">
+            <button type="button" class="text-btn" id="homeVoiceBtn">Voice start</button>
+            <button type="button" class="text-btn" id="homeOfflineBtn">Save offline pack</button>
           </div>
         </div>
         <div class="home-stats">
@@ -580,15 +716,14 @@
         <h3>Small goals, real momentum</h3>
         <div id="homeQuests"></div>
       </div>
-      <div class="app-row">
+      <div class="app-row library-head">
         <div>
-          <span class="eyebrow">DASHBOARD</span>
-          <h1>Your library</h1>
+          <span class="eyebrow">LIBRARY</span>
+          <h1>Your decks</h1>
         </div>
         <div class="app-row" style="margin:0;">
-          <button type="button" class="btn btn-secondary" id="newDeckBtn">New deck</button>
-          <button type="button" class="btn btn-secondary" id="weakBtn">Drill Weak Cards (<span id="weakCount">0</span>)</button>
-          <a href="#/review/all" class="btn btn-primary">Review due →</a>
+          <button type="button" class="btn btn-ghost" id="weakBtn"><span class="btn-label">Drill weak cards (<span id="weakCount">0</span>)</span></button>
+          <button type="button" class="btn btn-primary" id="newDeckBtn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>New deck</button>
         </div>
       </div>
 
@@ -606,9 +741,9 @@
 
       <details class="bento-card ingest-card" id="ingestDetails">
         <summary>
-          <span class="bento-tag">01 · MULTI-SOURCE INGEST</span>
+          <span class="bento-tag">IMPORT</span>
           <span class="ingest-summary-title">Import &amp; generate flashcards</span>
-          <span class="ingest-summary-icon">＋</span>
+          <span class="ingest-summary-icon" aria-hidden="true"><svg class="ico"><use href="#i-plus"/></svg></span>
         </summary>
         <p>Paste lecture notes, upload a PDF, or fetch a YouTube transcript — then generate Q&amp;A and cloze cards with AI. If the AI is unavailable, cards are generated locally in your browser instead.</p>
 
@@ -636,21 +771,26 @@
     </section>
 
     <section id="viewDeck" hidden>
+      <a href="#/" class="page-back"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg>All decks</a>
       <div class="app-row">
         <div>
           <span class="eyebrow">DECK</span>
           <h1 id="deckTitle"></h1>
         </div>
         <div class="app-row" style="margin:0;">
+          <a id="deckCramLink" href="#" class="btn btn-ghost">Exam tomorrow</a>
+          <a id="deckQuizLink" href="#" class="btn btn-secondary">Quiz</a>
           <a id="deckReviewLink" href="#" class="btn btn-primary">Review →</a>
-          <a id="deckQuizLink" href="#" class="btn btn-secondary">Quiz →</a>
-          <a id="deckCramLink" href="#" class="btn btn-ghost">⚡ Exam tomorrow</a>
-          <button type="button" class="btn btn-ghost" data-export="json">JSON</button>
-          <button type="button" class="btn btn-ghost" data-export="md">Markdown</button>
-          <button type="button" class="btn btn-ghost" data-export="csv">CSV / Anki</button>
-          <button type="button" class="btn btn-ghost" id="deleteDeckBtn">Delete deck</button>
-          <a href="#/" class="btn btn-ghost">← All decks</a>
         </div>
+      </div>
+
+      <div class="toolbar" role="toolbar" aria-label="Deck tools">
+        <span class="toolbar-label"><svg class="ico" aria-hidden="true" style="width:14px;height:14px;vertical-align:-2px;"><use href="#i-download"/></svg> Export</span>
+        <button type="button" class="btn btn-ghost" data-export="json">JSON</button>
+        <button type="button" class="btn btn-ghost" data-export="md">Markdown</button>
+        <button type="button" class="btn btn-ghost" data-export="csv">CSV / Anki</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost btn-danger" id="deleteDeckBtn">Delete deck</button>
       </div>
 
       <div class="inline-form deck-organization">
@@ -659,7 +799,7 @@
       </div>
 
       <div class="inline-form">
-        <button type="button" class="btn btn-primary" id="deckAddCardBtn">＋ Add card</button>
+        <button type="button" class="btn btn-primary" id="deckAddCardBtn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add card</button>
       </div>
 
       <div id="cardList"></div>
@@ -809,7 +949,7 @@
         <aside class="notes-sidebar" id="notesSidebar">
           <div class="app-row" style="margin-bottom:12px;">
             <h4 style="margin:0;">Notes &amp; folders</h4>
-            <button type="button" class="icon-btn" id="notesSidebarClose" style="color:var(--ink);">✕</button>
+            <button type="button" class="icon-btn" id="notesSidebarClose" style="color:var(--ink);" aria-label="Close notes sidebar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
           </div>
           <h4 class="sidebar-label">Folders</h4>
           <div id="foldersList" class="folders-list"></div>
@@ -824,10 +964,10 @@
               <nav class="breadcrumbs" id="noteBreadcrumbs" hidden></nav>
             </div>
             <div class="app-row" style="margin:0;">
-              <button type="button" class="btn btn-ghost" id="notesSidebarToggle">☰ Notes &amp; folders</button>
-              <button type="button" class="btn btn-ghost" id="zenToggleBtn" title="Zen canvas (⌘\\)">⛶ Zen</button>
+              <button type="button" class="btn btn-ghost" id="notesSidebarToggle"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg>Notes &amp; folders</button>
+              <button type="button" class="btn btn-ghost" id="zenToggleBtn" title="Zen canvas (Ctrl/Cmd + \\)"><svg class="ico" aria-hidden="true"><use href="#i-maximize"/></svg>Zen</button>
               <button type="button" class="btn btn-secondary" id="notePinBtn" hidden>📌 Pin to Exam</button>
-              <button type="button" class="btn btn-primary" id="newNoteBtn">＋ New note</button>
+              <button type="button" class="btn btn-primary" id="newNoteBtn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>New note</button>
             </div>
           </div>
           <div class="linked-pages" id="linkedPages" hidden></div>
@@ -837,13 +977,13 @@
             <p class="note-shortcuts">⌘/Ctrl + Enter: turn the current <strong>Question :: Answer</strong> line into a card · ⌘/Ctrl + E: turn a selection into a cloze</p>
             <div class="inline-card-preview" id="inlineCardPreview" hidden>
               <span id="inlineCardPreviewText"></span>
-              <button type="button" class="btn btn-secondary" id="inlineCardBtn">＋ Add card</button>
+              <button type="button" class="btn btn-secondary" id="inlineCardBtn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add card</button>
             </div>
             <div class="note-card-tools">
               <select id="noteDeck" aria-label="Deck for note cards"></select>
               <input type="text" id="noteFolder" list="folderOptions" placeholder="Folder (e.g. Biology)">
               <datalist id="folderOptions"></datalist>
-              <button type="button" class="btn btn-secondary" id="noteManualBtn">＋ Add card</button>
+              <button type="button" class="btn btn-secondary" id="noteManualBtn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add card</button>
               <button type="button" class="btn btn-primary" id="noteAiBtn">✨ Generate with AI</button>
               <button type="button" class="btn btn-ghost" id="noteDeleteBtn">Delete note</button>
             </div>
@@ -928,8 +1068,8 @@
           <h1>Study calendar</h1>
         </div>
         <div class="app-row" style="margin:0;">
-          <button type="button" class="btn btn-secondary" id="icsExportBtn">⬇ .ics export</button>
-          <button type="button" class="btn btn-primary" id="newEventBtn">＋ New event</button>
+          <button type="button" class="btn btn-secondary" id="icsExportBtn"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>.ics export</button>
+          <button type="button" class="btn btn-primary" id="newEventBtn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>New event</button>
         </div>
       </div>
 
@@ -1085,12 +1225,13 @@
       <div class="bento-card"><div class="bento-tag">WEEKLY & MONTHLY QUESTS</div><h3>Choose your next challenge</h3><div id="profileChallenges"></div></div>
     </section>
   </main>
+  </div>
 
   <div id="reminderBanner" hidden>
     <span class="reminder-text" id="reminderText"></span>
     <button type="button" class="btn btn-primary" id="reminderEarlyBtn">Start early →</button>
     <button type="button" class="btn btn-ghost" id="reminderSnoozeBtn">Snooze 10m</button>
-    <button type="button" class="icon-btn" id="reminderDismissBtn" style="color:var(--ink);">✕</button>
+    <button type="button" class="icon-btn" id="reminderDismissBtn" style="color:var(--ink);" aria-label="Dismiss reminder"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
   </div>
 
   <div class="modal-overlay" id="cardModal" hidden>
@@ -1118,6 +1259,39 @@
     </div>
   </div>
 
+  <script>
+    (() => {
+      const nav = document.getElementById('appNav');
+      const scrim = document.getElementById('navScrim');
+      const openBtn = document.getElementById('navOpenBtn');
+      const closeBtn = document.getElementById('navCloseBtn');
+      const routeAlias = { '': 'home', deck: 'home', quiz: 'review', cram: 'review' };
+
+      const setOpen = (open) => {
+        nav.classList.toggle('open', open);
+        scrim.hidden = !open;
+        openBtn.setAttribute('aria-expanded', String(open));
+        if (open) closeBtn.focus();
+      };
+
+      const markActive = () => {
+        const segment = (location.hash || '#/').replace(/^#\//, '').split('/')[0];
+        const route = routeAlias[segment] ?? segment;
+        nav.querySelectorAll('a[data-route]').forEach((link) => {
+          if (link.dataset.route === route) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+        });
+      };
+
+      openBtn.addEventListener('click', () => setOpen(true));
+      closeBtn.addEventListener('click', () => { setOpen(false); openBtn.focus(); });
+      scrim.addEventListener('click', () => setOpen(false));
+      nav.addEventListener('click', (e) => { if (e.target.closest('a, #cmdBtn')) setOpen(false); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && nav.classList.contains('open')) setOpen(false); });
+      window.addEventListener('hashchange', markActive);
+      markActive();
+    })();
+  </script>
   <script type="module" src="app.js"></script>
 </body>
 </html>
