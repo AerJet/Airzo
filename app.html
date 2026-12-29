@@ -1122,11 +1122,11 @@
         <a href="#/" class="btn btn-ghost">← Study Home</a>
       </div>
       <div class="paper-tabs" role="tablist" aria-label="Paper tools">
-        <button type="button" class="active" data-paper-tab="annotate">Annotate PDF</button>
-        <button type="button" data-paper-tab="practice">Past papers</button>
-        <button type="button" data-paper-tab="marking">AI marking</button>
+        <button type="button" class="active" id="paperTabButtonAnnotate" role="tab" aria-selected="true" aria-controls="paperTabAnnotate" data-paper-tab="annotate">Annotate PDF</button>
+        <button type="button" id="paperTabButtonPractice" role="tab" aria-selected="false" aria-controls="paperTabPractice" tabindex="-1" data-paper-tab="practice">Past papers</button>
+        <button type="button" id="paperTabButtonMarking" role="tab" aria-selected="false" aria-controls="paperTabMarking" tabindex="-1" data-paper-tab="marking">AI marking</button>
       </div>
-      <div class="paper-panel" id="paperTabAnnotate">
+      <div class="paper-panel" id="paperTabAnnotate" role="tabpanel" aria-labelledby="paperTabButtonAnnotate">
         <div class="bento-card">
           <div class="bento-tag">PDF ANNOTATOR</div>
           <h3>Make the paper your own.</h3>
@@ -1152,7 +1152,7 @@
           </div>
         </div>
       </div>
-      <div class="paper-panel" id="paperTabPractice" hidden>
+      <div class="paper-panel" id="paperTabPractice" role="tabpanel" aria-labelledby="paperTabButtonPractice" hidden>
         <div class="bento-card">
           <div class="bento-tag">PAST PAPER PRACTICE</div>
           <h3>Turn an old paper into a study session.</h3>
@@ -1178,7 +1178,7 @@
           <div id="paperHistory"></div>
         </div>
       </div>
-      <div class="paper-panel" id="paperTabMarking" hidden>
+      <div class="paper-panel" id="paperTabMarking" role="tabpanel" aria-labelledby="paperTabButtonMarking" hidden>
         <div class="bento-card">
           <div class="bento-tag">AI-ASSISTED MARKING</div>
           <h3>Upload the mark scheme. Review every mark.</h3>
