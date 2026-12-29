@@ -10,8 +10,10 @@ import {
   decodeClip,
   encodeClip,
   mergeV2Data,
+  normalizeMarkingResults,
   normalizeWebUrl,
   parsePaperQuestions,
+  paperRevisionResults,
 } from '../v2.js';
 
 test('paper parser ignores headers and keeps numbered questions', () => {
@@ -26,6 +28,39 @@ test('paper parser ignores headers and keeps numbered questions', () => {
 test('paper parser falls back to question marks for unnumbered text', () => {
   const questions = parsePaperQuestions('What is a cell? Explain its membrane. Why do plants need light?');
   assert.ok(questions.length >= 2);
+});
+
+test('paper parser supports labelled and inline questions without splitting decimals', () => {
+  const questions = parsePaperQuestions('Question 1: What is a cell? Q2) Explain osmosis.\n3 - Why is water important? 4. How much is 2.5 litres?');
+  assert.equal(questions.length, 4);
+  assert.match(questions[0].text, /^Question 1:/);
+  assert.match(questions[1].text, /^Q2\)/);
+  assert.match(questions[2].text, /^3 -/);
+  assert.match(questions[3].text, /2\.5 litres/);
+});
+
+test('paper revision results include partial credit and exclude ungraded answers', () => {
+  const results = [
+    { awarded: 0, max: 1, modelAnswer: 'Correct answer' },
+    { awarded: 1, max: 2, feedback: 'Add the missing step' },
+    { awarded: 2, max: 2, modelAnswer: 'Already correct' },
+    { awarded: null, max: 1, modelAnswer: 'Not graded' },
+    { awarded: -1, max: 1, modelAnswer: 'Invalid mark' },
+  ];
+  assert.deepEqual(paperRevisionResults(results).map((result) => result.awarded), [0, 1]);
+});
+
+test('marking normalization keeps marks finite and within their maximum', () => {
+  const results = normalizeMarkingResults([
+    { question: 'One', awarded: 4, max: 2 },
+    { question: 'Two', awarded: -2, max: 3 },
+    { question: 'Three', awarded: 'not-a-number', max: Number.POSITIVE_INFINITY },
+  ]);
+  assert.deepEqual(results.map(({ awarded, max }) => ({ awarded, max })), [
+    { awarded: 2, max: 2 },
+    { awarded: 0, max: 3 },
+    { awarded: 0, max: 1 },
+  ]);
 });
 
 test('clip payload round-trips Unicode as base64url', () => {

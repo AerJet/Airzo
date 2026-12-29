@@ -1,6 +1,7 @@
 import { uid, nowIso, dateKey, dueCards, currentStreak, levelFromXp, periodChallengesForState } from './engine.js';
 
 const V2_KEY = 'airzo.v2';
+const PAPER_QUESTION_START = /^\s*(?:(?:Q(?:uestion)?\s*)\d+\s*[.):-]?|\d+\s*(?:[.)]:?|-|:))(?=\s)/i;
 const DEFAULT_DATA = {
   bookmarks: [],
   paperAttempts: [],
@@ -31,12 +32,16 @@ function readData() {
 }
 
 export function parsePaperQuestions(text) {
-  const lines = String(text || '').split(/\r?\n/);
+  const source = String(text || '').replace(/\r/g, '\n');
+  const inlineQuestion = /\?\s+(?=(?:(?:Q(?:uestion)?\s*)\d+\s*[.):-]?|\d+\s*[.)]:?)(?=\s))/gi;
+  const lines = source.split('\n').flatMap((line) => {
+    const parts = line.split(inlineQuestion);
+    return parts.map((part, index) => index < parts.length - 1 ? `${part}?` : part);
+  });
   const chunks = [];
   let current = null;
-  const start = /^\s*(?:Q(?:uestion)?\s*)?\d+\s*[.)]:?\s*/i;
   for (const line of lines) {
-    if (start.test(line)) {
+    if (PAPER_QUESTION_START.test(line)) {
       if (current) chunks.push(current.join(' ').trim());
       current = [line.trim()];
     } else if (current) {
@@ -44,11 +49,38 @@ export function parsePaperQuestions(text) {
     }
   }
   if (current) chunks.push(current.join(' ').trim());
-  let questions = chunks.filter((chunk) => chunk.length > 12);
-  if (questions.length < 2) {
-    questions = String(text || '').split(/(?<=\?)\s+/).map((question) => question.trim()).filter((question) => question.length > 12);
+  let questions = chunks.filter((chunk) => chunk.length > 3);
+  if (!questions.length) {
+    questions = source.split(/(?<=\?)\s+/).map((question) => question.trim()).filter((question) => question.length > 12);
   }
   return questions.slice(0, 50).map((question, index) => ({ id: `q${index + 1}`, text: question }));
+}
+
+export function paperRevisionResults(results = []) {
+  if (!Array.isArray(results)) return [];
+  return results.filter((result) => {
+    if (!result || result.awarded === null || result.awarded === undefined) return false;
+    const awarded = Number(result.awarded);
+    const max = Number(result.max) || 1;
+    return Number.isFinite(awarded) && Number.isFinite(max) && max > 0 && awarded >= 0 && awarded <= max && awarded < max;
+  });
+}
+
+export function normalizeMarkingResults(results = []) {
+  if (!Array.isArray(results)) return [];
+  return results.map((result, index) => {
+    const rawMax = Number(result?.max);
+    const max = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 1;
+    const rawAwarded = Number(result?.awarded);
+    const awarded = Number.isFinite(rawAwarded) ? Math.min(max, Math.max(0, rawAwarded)) : 0;
+    return {
+      question: String(result?.question || `Question ${index + 1}`),
+      awarded,
+      max,
+      feedback: String(result?.feedback || ''),
+      modelAnswer: String(result?.modelAnswer || ''),
+    };
+  });
 }
 
 export function encodeClip(value) {
@@ -278,7 +310,15 @@ export function initV2(ctx) {
     const attempts = Array.isArray(state.paperAttempts) ? state.paperAttempts : [];
     const history = $('paperHistory');
     if (history) history.innerHTML = attempts.length
-      ? attempts.slice(0, 10).map((attempt) => `<div class="annotation-note"><strong>${esc(attempt.title || 'Paper attempt')}</strong><p class="muted">${esc(attempt.type === 'marking' ? 'Reviewed AI marking' : 'Past paper')} · ${new Date(attempt.date).toLocaleDateString()}</p><span class="type-badge">${Number(attempt.score) || 0} / ${Number(attempt.max) || 0}</span></div>`).join('')
+      ? attempts.slice(0, 10).map((attempt) => {
+        const date = new Date(attempt.date);
+        const dateLabel = Number.isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString();
+        const questionCount = Array.isArray(attempt.results) ? attempt.results.length : Array.isArray(attempt.questions) ? attempt.questions.length : 0;
+        const cardsButton = attempt.id && Array.isArray(attempt.results) && attempt.results.length
+          ? `<button type="button" class="btn btn-ghost" data-paper-history-cards="${esc(attempt.id)}">Create revision cards</button>`
+          : '';
+        return `<div class="annotation-note"><strong>${esc(attempt.title || 'Paper attempt')}</strong><p class="muted">${esc(attempt.type === 'marking' ? 'Reviewed AI marking' : 'Past paper')} · ${esc(dateLabel)} · ${questionCount} question${questionCount === 1 ? '' : 's'}</p><span class="type-badge">${Number(attempt.score) || 0} / ${Number(attempt.max) || 0}</span>${cardsButton}</div>`;
+      }).join('')
       : '<p class="muted">Save a graded paper attempt to see it here.</p>';
   }
 
@@ -563,18 +603,22 @@ export function initV2(ctx) {
     if (!questions.length) return toast('Add paper text or upload a text-based PDF first.', 'error');
     const minutes = Number($('paperMinutes').value) || 10;
     if (paperSession?.timer) clearInterval(paperSession.timer);
+    paperResults = [];
     paperSession = {
       title: $('paperPdfInput').files[0]?.name || 'Pasted paper',
       questions,
       answers: Array(questions.length).fill(''),
       index: 0,
       endsAt: Date.now() + minutes * 60000,
+      submitted: false,
+      saved: false,
       timer: null,
     };
     $('paperPractice').hidden = false;
     $('paperResults').hidden = true;
     renderPaperQuestion();
     paperSession.timer = setInterval(() => {
+      if (!paperSession || paperSession.submitted) return;
       const remaining = Math.max(0, Math.round((paperSession.endsAt - Date.now()) / 1000));
       $('paperTimer').textContent = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
       if (!remaining) submitPaper();
@@ -584,7 +628,8 @@ export function initV2(ctx) {
   function renderPaperQuestion() {
     if (!paperSession) return;
     const question = paperSession.questions[paperSession.index];
-    $('paperQuestion').textContent = `${paperSession.index + 1}. ${question.text}`;
+    const label = PAPER_QUESTION_START.test(question.text) ? '' : `${paperSession.index + 1}. `;
+    $('paperQuestion').textContent = `${label}${question.text}`;
     $('paperAnswer').value = paperSession.answers[paperSession.index] || '';
     $('paperProgress').textContent = `${paperSession.index + 1} / ${paperSession.questions.length}`;
     $('paperPrev').disabled = paperSession.index === 0;
@@ -599,9 +644,11 @@ export function initV2(ctx) {
   }
 
   function submitPaper() {
-    if (!paperSession) return;
+    if (!paperSession || paperSession.submitted) return;
     savePaperAnswer();
+    paperSession.submitted = true;
     clearInterval(paperSession.timer);
+    paperSession.timer = null;
     paperResults = paperSession.questions.map((question, index) => ({
       question: question.text,
       answer: paperSession.answers[index] || '',
@@ -618,7 +665,7 @@ export function initV2(ctx) {
   function renderPaperResults() {
     $('paperResults').innerHTML = `<div class="app-row"><h3>Review your paper</h3><strong id="paperScore">${paperResults.filter((result) => result.awarded === 1).length} / ${paperResults.length}</strong></div>
       ${paperResults.map((result, index) => `<div class="paper-result" data-paper-result="${index}"><p><strong>${esc(result.question)}</strong></p><p class="muted">Your answer: ${esc(result.answer || 'No answer')}</p><input type="text" data-paper-model="${index}" placeholder="Correct answer / marking point" value="${esc(result.modelAnswer)}"><div class="app-row"><button type="button" class="btn btn-secondary" data-paper-grade="correct" data-index="${index}">Correct</button><button type="button" class="btn btn-ghost" data-paper-grade="review" data-index="${index}">Needs review</button></div><span class="type-badge">${result.awarded === 1 ? 'Correct' : result.awarded === 0 ? 'Review' : 'Not graded'}</span></div>`).join('')}
-      <div class="app-row"><button type="button" class="btn btn-primary" id="savePaperAttemptBtn">Save attempt</button><button type="button" class="btn btn-secondary" id="paperMakeCardsBtn">Create revision cards</button></div>`;
+      <div class="app-row"><button type="button" class="btn btn-primary" id="savePaperAttemptBtn" ${paperSession?.saved ? 'disabled' : ''}>${paperSession?.saved ? 'Attempt saved' : 'Save attempt'}</button><button type="button" class="btn btn-secondary" id="paperMakeCardsBtn">Create revision cards</button><button type="button" class="btn btn-ghost" id="newPaperBtn">Back to paper setup</button></div>`;
   }
 
   function updatePaperScore() {
@@ -627,10 +674,13 @@ export function initV2(ctx) {
   }
 
   function savePaperAttempt() {
+    if (!paperSession?.submitted) return toast('Submit the paper before saving an attempt.', 'error');
+    if (paperSession.saved) return toast('This paper attempt is already saved.');
     if (paperResults.some((result) => result.awarded === null)) return toast('Grade every question before saving.', 'error');
     const score = paperResults.reduce((total, result) => total + Number(result.awarded || 0), 0);
     state.paperAttempts.unshift({
       id: uid(),
+      type: 'practice',
       title: paperSession.title,
       date: nowIso(),
       questions: paperSession.questions,
@@ -639,20 +689,47 @@ export function initV2(ctx) {
       score,
       max: paperResults.length,
     });
+    paperSession.saved = true;
     persist();
     addXp(10);
     logActivity();
     renderPapers();
+    const button = $('savePaperAttemptBtn');
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Attempt saved';
+    }
     toast(`Paper attempt saved · ${score}/${paperResults.length}`);
   }
 
-  function makePaperCards() {
-    const wrong = paperResults.filter((result) => result.awarded === 0 && (result.modelAnswer || result.feedback));
+  function createRevisionCards(title, results, fallbackAnswer = '') {
+    const wrong = paperRevisionResults(results).filter((result) => result.modelAnswer || result.feedback || fallbackAnswer);
     if (!wrong.length) return toast('Add correct answers or marking points for questions to review.', 'error');
-    const title = `Paper review: ${paperSession.title}`;
     const deck = wsDecks().find((item) => item.name === title) || createDeck(title, 'Past papers');
-    addCards(deck.id, wrong.map((result) => ({ type: 'qa', question: result.question, answer: result.modelAnswer || result.feedback })));
-    toast(`Created revision cards in ${deck.name}.`);
+    addCards(deck.id, wrong.map((result) => ({ type: 'qa', question: result.question, answer: result.modelAnswer || result.feedback || fallbackAnswer })));
+    toast(`Created ${wrong.length} revision card${wrong.length === 1 ? '' : 's'} in ${deck.name}.`);
+  }
+
+  function makePaperCards() {
+    if (!paperSession) return;
+    createRevisionCards(`Paper review: ${paperSession.title}`, paperResults);
+  }
+
+  function makeHistoryCards(id) {
+    const attempt = state.paperAttempts.find((item) => item.id === id);
+    if (!attempt) return toast('That paper attempt could not be found.', 'error');
+    createRevisionCards(`Paper review: ${attempt.title || 'Paper attempt'}`, attempt.results, attempt.type === 'marking' ? 'Review the mark scheme.' : '');
+  }
+
+  function resetPaper() {
+    if (paperSession?.timer) clearInterval(paperSession.timer);
+    paperSession = null;
+    paperResults = [];
+    $('paperResults').hidden = true;
+    $('paperResults').innerHTML = '';
+    $('paperPractice').hidden = true;
+    $('paperAnswer').value = '';
+    $('paperTextInput').focus();
   }
 
   async function readMarkFile(input, target) {
@@ -669,7 +746,7 @@ export function initV2(ctx) {
   function renderMarkingResults() {
     markingReviewed = false;
     $('markResults').hidden = false;
-    $('markResults').innerHTML = `<div class="app-row"><h3>Review suggested marks</h3><strong id="markTotal"></strong></div>${markingResults.map((result, index) => `<div class="paper-result"><p><strong>${esc(result.question)}</strong></p>${result.modelAnswer ? `<p class="muted">Expected: ${esc(result.modelAnswer)}</p>` : ''}<div class="app-row"><label>Awarded <input type="number" min="0" data-mark-index="${index}" data-mark-field="awarded" value="${Number(result.awarded) || 0}"></label><span>/ <input type="number" min="0" data-mark-index="${index}" data-mark-field="max" value="${Number(result.max) || 1}"></span></div><textarea data-mark-index="${index}" data-mark-field="feedback" placeholder="Feedback">${esc(result.feedback || '')}</textarea></div>`).join('')}<label class="review-confirm"><input type="checkbox" id="markReviewConfirm"> I reviewed every suggested mark and feedback note.</label><div class="app-row"><button type="button" class="btn btn-primary" id="saveMarkingBtn" disabled>Save reviewed marks</button><button type="button" class="btn btn-secondary" id="markingCardsBtn">Create revision cards</button></div>`;
+    $('markResults').innerHTML = `<div class="app-row"><h3>Review suggested marks</h3><strong id="markTotal"></strong></div>${markingResults.map((result, index) => `<div class="paper-result"><p><strong>${esc(result.question)}</strong></p>${result.modelAnswer ? `<p class="muted">Expected: ${esc(result.modelAnswer)}</p>` : ''}<div class="app-row"><label>Awarded <input type="number" min="0" max="${result.max}" step="any" data-mark-index="${index}" data-mark-field="awarded" value="${Number(result.awarded) || 0}"></label><span>/ <input type="number" min="1" step="any" data-mark-index="${index}" data-mark-field="max" value="${Number(result.max) || 1}"></span></div><textarea data-mark-index="${index}" data-mark-field="feedback" placeholder="Feedback">${esc(result.feedback || '')}</textarea></div>`).join('')}<label class="review-confirm"><input type="checkbox" id="markReviewConfirm"> I reviewed every suggested mark and feedback note.</label><div class="app-row"><button type="button" class="btn btn-primary" id="saveMarkingBtn" disabled>Save reviewed marks</button><button type="button" class="btn btn-secondary" id="markingCardsBtn">Create revision cards</button></div>`;
     updateMarkTotal();
   }
 
@@ -689,16 +766,7 @@ export function initV2(ctx) {
     try {
       const data = await callFunction({ action: 'mark', questionPaper, markScheme, answers });
       if (!data || !Array.isArray(data.results) || !data.results.length) throw new Error('The marking response was invalid.');
-      markingResults = data.results.map((result) => {
-        const max = Math.max(1, Number(result.max) || 1);
-        return {
-          question: String(result.question || 'Question'),
-          awarded: Math.min(max, Math.max(0, Number(result.awarded) || 0)),
-          max,
-          feedback: String(result.feedback || ''),
-          modelAnswer: String(result.modelAnswer || ''),
-        };
-      });
+      markingResults = normalizeMarkingResults(data.results);
       renderMarkingResults();
       toast('Suggested marks ready — review and edit them before saving.');
     } catch (error) {
@@ -712,6 +780,12 @@ export function initV2(ctx) {
   function saveMarking() {
     if (!markingResults.length) return;
     if (!markingReviewed) return toast('Review every suggested mark before saving.', 'error');
+    const invalid = markingResults.some((result) => {
+      const awarded = Number(result.awarded);
+      const max = Number(result.max);
+      return !Number.isFinite(awarded) || !Number.isFinite(max) || max <= 0 || awarded < 0 || awarded > max;
+    });
+    if (invalid) return toast('Each mark must be between zero and its maximum.', 'error');
     const attempt = {
       id: uid(),
       title: 'AI-marked paper',
@@ -731,11 +805,7 @@ export function initV2(ctx) {
 
   function makeMarkingCards() {
     if (!markingReviewed) return toast('Review the suggested marks before creating revision cards.', 'error');
-    const wrong = markingResults.filter((result) => (Number(result.awarded) || 0) < (Number(result.max) || 1));
-    if (!wrong.length) return toast('No missed marking points to review.', 'error');
-    const deck = wsDecks().find((item) => item.name === 'AI paper review') || createDeck('AI paper review', 'Past papers');
-    addCards(deck.id, wrong.map((result) => ({ type: 'qa', question: result.question, answer: result.modelAnswer || result.feedback || 'Review the mark scheme.' })));
-    toast('Revision cards created from missed marking points.');
+    createRevisionCards('AI paper review', markingResults, 'Review the mark scheme.');
   }
 
   function renderProfileChallenges(target = 'profileChallenges') {
@@ -860,10 +930,31 @@ export function initV2(ctx) {
     if (claim) claimChallenge(claim.dataset.claimChallenge);
   });
 
-  document.querySelectorAll('[data-paper-tab]').forEach((button) => button.addEventListener('click', () => {
-    document.querySelectorAll('[data-paper-tab]').forEach((tab) => tab.classList.toggle('active', tab === button));
-    document.querySelectorAll('.paper-panel').forEach((panel) => { panel.hidden = panel.id !== `paperTab${button.dataset.paperTab[0].toUpperCase()}${button.dataset.paperTab.slice(1)}`; });
-  }));
+  const paperTabs = [...document.querySelectorAll('[data-paper-tab]')];
+  const paperPanelId = (tab) => `paperTab${tab.dataset.paperTab[0].toUpperCase()}${tab.dataset.paperTab.slice(1)}`;
+  function selectPaperTab(button, focus = false) {
+    paperTabs.forEach((tab) => {
+      const selected = tab === button;
+      tab.classList.toggle('active', selected);
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    });
+    document.querySelectorAll('.paper-panel').forEach((panel) => { panel.hidden = panel.id !== paperPanelId(button); });
+    if (focus) button.focus();
+  }
+  paperTabs.forEach((button, index) => {
+    button.addEventListener('click', () => selectPaperTab(button));
+    button.addEventListener('keydown', (event) => {
+      let nextIndex;
+      if (event.key === 'ArrowRight') nextIndex = (index + 1) % paperTabs.length;
+      else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + paperTabs.length) % paperTabs.length;
+      else if (event.key === 'Home') nextIndex = 0;
+      else if (event.key === 'End') nextIndex = paperTabs.length - 1;
+      else return;
+      event.preventDefault();
+      selectPaperTab(paperTabs[nextIndex], true);
+    });
+  });
   on('annotatorUploadBtn', 'click', () => $('annotatorPdfInput').click());
   on('annotatorPdfInput', 'change', (event) => loadAnnotator(event.target.files[0]));
   on('annotatorPrev', 'click', async () => {
@@ -907,20 +998,24 @@ export function initV2(ctx) {
     parsePaper();
   });
   on('paperPrev', 'click', () => {
+    if (!paperSession || paperSession.submitted || paperSession.index <= 0) return;
     savePaperAnswer();
     paperSession.index -= 1;
     renderPaperQuestion();
   });
   on('paperNext', 'click', () => {
+    if (!paperSession || paperSession.submitted || paperSession.index >= paperSession.questions.length - 1) return;
     savePaperAnswer();
     paperSession.index += 1;
     renderPaperQuestion();
   });
+  on('paperAnswer', 'input', savePaperAnswer);
   on('paperSubmit', 'click', submitPaper);
   on('paperResults', 'click', (event) => {
     const grade = event.target.closest('[data-paper-grade]');
     if (grade) {
       const result = paperResults[Number(grade.dataset.index)];
+      if (!result) return;
       result.awarded = grade.dataset.paperGrade === 'correct' ? 1 : 0;
       result.max = 1;
       const row = grade.closest('[data-paper-result]');
@@ -930,10 +1025,16 @@ export function initV2(ctx) {
     }
     if (event.target.closest('#savePaperAttemptBtn')) savePaperAttempt();
     if (event.target.closest('#paperMakeCardsBtn')) makePaperCards();
+    if (event.target.closest('#newPaperBtn')) resetPaper();
+  });
+  on('paperHistory', 'click', (event) => {
+    const button = event.target.closest('[data-paper-history-cards]');
+    if (button) makeHistoryCards(button.dataset.paperHistoryCards);
   });
   on('paperResults', 'input', (event) => {
     const input = event.target.closest('[data-paper-model]');
-    if (input) paperResults[Number(input.dataset.paperModel)].modelAnswer = input.value;
+    const result = input ? paperResults[Number(input.dataset.paperModel)] : null;
+    if (result) result.modelAnswer = input.value;
   });
   on('markPaperFile', 'change', (event) => readMarkFile(event.target, 'markPaperText'));
   on('markSchemeFile', 'change', (event) => readMarkFile(event.target, 'markSchemeText'));
@@ -949,7 +1050,14 @@ export function initV2(ctx) {
     const input = event.target.closest('[data-mark-field]');
     if (!input) return;
     const result = markingResults[Number(input.dataset.markIndex)];
-    result[input.dataset.markField] = input.dataset.markField === 'feedback' ? input.value : Number(input.value);
+    if (!result) return;
+    const field = input.dataset.markField;
+    result[field] = field === 'feedback' ? input.value : Number(input.value);
+    markingReviewed = false;
+    const confirmation = $('markReviewConfirm');
+    if (confirmation) confirmation.checked = false;
+    const save = $('saveMarkingBtn');
+    if (save) save.disabled = true;
     updateMarkTotal();
   });
   on('markResults', 'click', (event) => {
